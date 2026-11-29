@@ -17,6 +17,10 @@
       "sha256": "4a1c9a150d67c9f72d2acbf7a8bc38c57210a3fa4e9a91288864c92090bfc2f5"
     },
     {
+      "path": "config/permissionAdministrationPolicy.json",
+      "sha256": "5b5e4e46290af07c47ffadc315165b4cf3d7ac8db52e21b579f00dbb1b993dfe"
+    },
+    {
       "path": "config/uploadLimits.js",
       "sha256": "f01b0bd5a3238ac119bd947db70c26e2b9a9dce12fff723a852fd728a3ecc0a7"
     },
@@ -154,7 +158,7 @@
     },
     {
       "path": "controllers/permissionsController.js",
-      "sha256": "b090397e85c2ce741c8d9d98ac4ffda6a68bf8450ebf3bd8d5d67c7ed9016c26"
+      "sha256": "39fbcea2ac43a2cb9454d068cfd6c884f9af1aeb5d0f450f65398a6deebd6a29"
     },
     {
       "path": "controllers/physicalInventoryController.js",
@@ -1213,6 +1217,10 @@
       "sha256": "eacad2de8dc5932e02d360308764c89ea2ab33e1ba89e7eb3e558c7166e8bd5b"
     },
     {
+      "path": "services/permissionAdministrationService.js",
+      "sha256": "fb6eb5b6d185dd22e8f64bf2b745562edb36203c00667cb7274fd75c207d0f52"
+    },
+    {
       "path": "services/physicalInventoryService.js",
       "sha256": "316b8b3dbdb50ea5efa4363c3f7e10afee00b5d1cd03f5cebe22048b9f1af860"
     },
@@ -1805,7 +1813,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "4b5ed6c3f20c2d4e912a7c5e8bd95fca4eea9eb16b56e06928915e8fcd870c2d",
+  "application_manifest_sha256": "23c51ac70586f35436641152fddfe5f51692c03978012d13ab5bd8d1525da256",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -2789,8 +2797,8 @@
       "path": "sql/operator-recovery/wici-production-recovery.sql",
       "id": null,
       "classification": "generated_operator_bundle",
-      "sha256": "bd9faf414e0db80e1eacb3f684cbc1e90d77f6d0248e3548335a80df6127000f",
-      "bytes": 4216083,
+      "sha256": "b1c8e8836d3f38a46f9a542e51b2d69d2a33ad5ce1724980c211ec3c44c823e9",
+      "bytes": 4216104,
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 1234,
       "header": "-- Generated offline. Review checksum, actor, environment and release before manual SQL Editor execution.\n-- Historical migrations remain UNVERIFIED. This bundle never replays a frozen file.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='5min';\nSET LOCAL search_path = public, extensions, pg_catalog;"

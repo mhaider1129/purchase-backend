@@ -1,5 +1,5 @@
 const reporting=require('../../services/procurementReportingService');
-const {stockItemSql,effectiveRequestStatusSql,completedRequestSql}=require('../../services/requestFulfillmentSql');
+const {stockItemSql,effectiveRequestStatusSql,completedRequestSql,inactiveRequestSql}=require('../../services/requestFulfillmentSql');
 const {activeDaysSql,activeSecondsSql}=require('../../services/approvalTimingSql');
 const { IDENTITY_FIELDS } = require('../../services/procurementItemIdentityService');
 const pool = require('../../config/db');
@@ -668,7 +668,7 @@ const getAllRequests = async (req, res, next) => {
   try {whereClauses=[reporting.scope(req.user,{},params).sql];}catch(e){return res.status(e.statusCode||500).json({message:e.message});}
   const activeUrgentSort = `CASE
     WHEN r.is_urgent = TRUE
-      AND COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'rejected', 'received', 'cancelled', 'available in stock')
+      AND COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'rejected', 'received', 'cancelled', 'available in stock', 'closed')
     THEN 1
     ELSE 0
   END DESC`;
@@ -812,7 +812,7 @@ const getAllRequests = async (req, res, next) => {
         whereClauses.push(completedRequestSql('r'));
       } else if (normalizedStatus === 'pending') {
         whereClauses.push(
-          `COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'received', 'approved', 'rejected', 'available in stock')`
+          `COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'received', 'approved', 'rejected', 'available in stock', 'closed')`
         );
       } else {
         params.push(normalizedStatus);
@@ -1174,7 +1174,7 @@ const getPendingApprovals = async (req, res, next) => {
          AND a.is_active = true
          AND COALESCE(a.is_superseded, FALSE) = FALSE
          AND a.status IN ('Pending', 'On Hold')
-         AND NOT ${completedRequestSql('r')}
+         AND NOT ${inactiveRequestSql('r')}
          ORDER BY r.created_at DESC`,
       [req.user.id,req.user.institute_id??null],
     );
@@ -1500,7 +1500,7 @@ const getPendingMaintenanceApprovals = async (req, res, next) => {
          AND a.status = 'Pending'
          AND a.is_active = true
          AND COALESCE(a.is_superseded, FALSE) = FALSE
-         AND NOT ${completedRequestSql('r')}
+         AND NOT ${inactiveRequestSql('r')}
        GROUP BY a.id, r.id, r.temporary_requester_name, u.name, d.name, s.name, p.name,
          budget_snapshot.budget_envelope_id,
          budget_snapshot.allocated_amount,
@@ -1566,6 +1566,7 @@ const getAuditApprovedRejectedRequests = async (req, res, next) => {
 const getClosedRequests = async (req, res, next) => {
   try {
     const closedStatuses = [
+      'closed',
       'completed',
       'rejected',
       'received',

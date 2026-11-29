@@ -51,6 +51,7 @@ const buildClient = ({ itemOverrides = {}, requestOverrides = {}, allFully = fal
   client.query.mockImplementation(async (sql, params) => {
     if (sql.includes('technical_review_available')) return { rows: [{technical_review_available:false}] };
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return {};
+    if(sql==='SELECT status FROM requests WHERE id=$1 FOR UPDATE')return {rows:[state.request]};
     if (/SELECT id, status, assigned_to, request_type FROM requests/.test(sql)) {
       return { rowCount: 1, rows: [state.request] };
     }
@@ -371,6 +372,7 @@ describe('procurement item events', () => {
     const client = { query: jest.fn(), release: jest.fn() };
     client.query.mockImplementation(async (sql, params) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return {};
+      if(sql==='SELECT status FROM requests WHERE id=$1 FOR UPDATE')return {rows:[{status:'Partially Procured'}]};
       if (/FROM information_schema\.columns/.test(sql)) return { rows: [
         { column_name: 'overage_decided_by' },
         { column_name: 'overage_decided_at' },
@@ -413,6 +415,7 @@ describe('procurement item events', () => {
     const client = { query: jest.fn(), release: jest.fn() };
     client.query.mockImplementation(async (sql, params) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return {};
+      if(sql==='SELECT status FROM requests WHERE id=$1 FOR UPDATE')return {rows:[{status:'Partially Procured'}]};
       if (/FROM information_schema\.columns/.test(sql)) return { rows: [] };
       if (/FROM public\.procurement_item_events pie/.test(sql)) return { rowCount: 1, rows: [{
         id: 32, request_id: 10, requested_item_id: 20, item_name: 'Gloves', event_quantity: 3,
@@ -456,10 +459,11 @@ describe('procurement item events', () => {
 });
 
 describe('overage decision transaction safeguards', () => {
-  const setup = ({ columns = [], auditFailure = false } = {}) => {
+  const setup = ({ columns = [], auditFailure = false, requestStatus = 'Partially Procured' } = {}) => {
     let status = 'pending';
     const client = { release: jest.fn(), query: jest.fn(async (sql, params) => {
       if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return {};
+      if(sql==='SELECT status FROM requests WHERE id=$1 FOR UPDATE')return {rows:[{status:requestStatus}]};
       if (sql.includes('information_schema.columns')) return { rows: columns.map(column_name => ({ column_name })) };
       if (sql.includes('FROM public.procurement_item_events pie')) return { rowCount: 1, rows: [{ id: 31, requested_item_id: 20, item_name: 'Gloves', event_quantity: 3, purchased_quantity: 100, unit_cost: '310000.00', overage_approval_status: status }] };
       if (sql.startsWith('UPDATE public.requested_items')) return { rows: [{ id: 20, purchased_quantity: params[0] }] };
@@ -475,6 +479,14 @@ describe('overage decision transaction safeguards', () => {
     return { client, req };
   };
   beforeEach(() => jest.clearAllMocks());
+  it('cannot approve an old overage after exception closure',async()=>{
+    const {client,req}=setup({requestStatus:'Closed'}),next=jest.fn();
+    await decideProcurementOverage(req,buildResponse(),next);
+    expect(next).toHaveBeenCalledWith(expect.objectContaining({statusCode:409}));
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(client.query.mock.calls.some(([sql])=>sql.startsWith('UPDATE public.requested_items'))).toBe(false);
+  });
+
   it.each([[[]], [['overage_decided_by']]])('approves decimal-string costs with absent or partial metadata: %j', async columns => {
     const { client, req } = setup({ columns });
     const next = jest.fn();

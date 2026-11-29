@@ -79,7 +79,7 @@ const checkWorkspaceAccess = async (requestId, user) => {
   return rows[0];
 };
 
-const buildRequestSummary = (request, approvals, items) => {
+const buildRequestSummary = (request, approvals, items, completion = {}) => {
   const activeApproval = approvals.find((approval) => approval.is_active && normalize(approval.status) === 'pending');
   const pendingApprovals = approvals.filter((approval) => normalize(approval.status) === 'pending');
   const eligibleItems = items.filter(item => normalize(item.approval_status) !== 'rejected' && !['canceled','cancelled'].includes(normalize(item.procurement_status)));
@@ -89,7 +89,10 @@ const buildRequestSummary = (request, approvals, items) => {
   let currentBottleneck = 'Request review';
   let nextRequiredAction = 'Review request status';
 
-  if (normalize(request.status) === 'rejected') {
+  if (normalize(request.status) === 'closed') {
+    currentBottleneck = 'Request closed';
+    nextRequiredAction = 'Review recorded closure exceptions and fulfillment evidence';
+  } else if (normalize(request.status) === 'rejected') {
     currentBottleneck = 'Request rejected';
     nextRequiredAction = 'Request stopped; review the rejection reason in history';
   } else if (['completed','received','available in stock'].includes(normalize(request.status))) {
@@ -98,6 +101,9 @@ const buildRequestSummary = (request, approvals, items) => {
   } else if (activeApproval) {
     currentBottleneck = `Approval level ${activeApproval.approval_level}`;
     nextRequiredAction = `Awaiting ${activeApproval.approver_name || 'approver'} approval`;
+  } else if (completion.final_disposition_closure?.can_close) {
+    currentBottleneck = 'Final item decisions recorded';
+    nextRequiredAction = 'Close with exceptions after reviewing the final item decisions';
   } else if (normalize(request.status) === 'fully procured') {
     currentBottleneck = 'Receiving and fulfillment';
     nextRequiredAction = 'Record accepted receipt or verified warehouse issue before completing the request';
@@ -121,7 +127,7 @@ const buildRequestSummary = (request, approvals, items) => {
     request_status: request.status,
     status: request.status,
     approval_status: normalize(request.status) === 'rejected' ? 'Rejected' : ['completed','received','available in stock'].includes(normalize(request.status)) ? 'Completed' : pendingApprovals.length > 0 ? 'Pending' : approvals.some((approval) => normalize(approval.status) === 'rejected') ? 'Rejected' : 'Approved',
-    procurement_status: normalize(request.status) === 'rejected' ? 'Rejected' : ['completed','received','available in stock'].includes(normalize(request.status)) ? 'completed' : procurementStatus,
+    procurement_status: normalize(request.status) === 'closed' ? 'Procurement closed' : completion.final_disposition_closure?.can_close ? 'Final decisions recorded' : normalize(request.status) === 'rejected' ? 'Rejected' : ['completed','received','available in stock'].includes(normalize(request.status)) ? 'completed' : procurementStatus,
     department_id: request.department_id,
     department_name: request.department_name,
     section_id: request.section_id,
@@ -459,7 +465,7 @@ const buildTimeline = (request, approvals, procurementEvents, linkedRecords, att
 const buildAvailableActions = (user, request, approvals, items) => {
   const role = normalize(user?.role);
   const actions = new Set(['upload_attachment', 'add_note', 'export_pdf']);
-  if (['rejected','available in stock'].includes(normalize(request.status))) return Array.from(actions);
+  if (['rejected','closed','available in stock'].includes(normalize(request.status))) return Array.from(actions);
   if (canIntervene(user, request) && approvals.some(approval => !approval.is_superseded && ['pending','on hold'].includes(normalize(approval.status)))) actions.add('scm_reject_request');
   if (hasPermission(user, 'item-master.map') && ['approved','assigned','completed'].includes(normalize(request.status))) actions.add('resolve_item_identity');
   const assignedToUser = Number(request.assigned_to) === Number(user.id) || items.some((item) => Number(item.assigned_to) === Number(user.id));
@@ -518,7 +524,7 @@ const getFullRequestDetails = async (req, res, next) => {
     ]);
 
     const completion=await require('../../services/procurementCompletionService').get(requestId,req.user);
-    const summary = buildRequestSummary(request, approvals, items);
+    const summary = buildRequestSummary(request, approvals, items, completion);
     res.json({
       request: summary,
       completion,

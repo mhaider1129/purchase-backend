@@ -86,6 +86,76 @@ async function canRead(client, a, r) {
   if (!owned && !warehouse && !department && !privileged && !linked)
     throw fail(404, "Request not found", "REQUEST_NOT_FOUND");
 }
+// Legacy final decisions may close coordination, never prove delivery. Keep this
+// opt-in coordinator separate from the normal Completed/Received guard.
+async function finalDispositionReadiness(client, request, actor, completion) {
+  const blocked = (code) => ({ can_close: false, code });
+  if (!actor.hasPermission('requests.manage') || String(actor.institute_id) !== String(request.institute_id)) return blocked('PERMISSION_DENIED');
+  try { await require('../policies/requestPolicy').assertCanTransition({actor,request,permission:'requests.manage',requireExplicitPermission:true}); }
+  catch (e) { if(e.statusCode===403) return blocked('PERMISSION_DENIED'); throw e; }
+  const ownership=(await client.query(`SELECT EXISTS(SELECT 1 FROM departments d WHERE d.id=$1 AND d.institute_id=$2)
+    AND ($3::integer IS NULL OR EXISTS(SELECT 1 FROM sections s WHERE s.id=$3 AND s.department_id=$1)) AS closure_ownership_valid`,[request.department_id,request.institute_id,request.section_id || null])).rows[0]?.closure_ownership_valid;
+  if(!ownership)return blocked('INSTITUTE_SCOPE_DENIED');
+  if (!['approved','assigned','partially procured','partially_procured','in progress'].includes(String(request.status).trim().toLowerCase()) || ['warehouse supply','warehouse_supply'].includes(String(request.request_type).trim().toLowerCase())) return blocked('NOT_LEGACY_ACTIVE_REQUEST');
+  if (!completion.approved_demand || completion.terminal || completion.evidence_gap || Number(completion.legacy_inspection_pending_count || 0)>0) return blocked('APPROVAL_OR_EVIDENCE_REVIEW_REQUIRED');
+  const schema=(await client.query(`SELECT
+    (SELECT bool_and(to_regclass('public.'||name) IS NOT NULL) FROM unnest($1::text[]) names(name))
+    AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='procurement_item_events' AND column_name='overage_approval_status') AS closure_schema_ready`,
+    [['purchase_orders','goods_receipts','warehouse_supply_items','scop_requirement_profiles','procurement_awards','rfx_events','inventory_reservations','procurement_item_events']])).rows[0]?.closure_schema_ready;
+  if(!schema)return blocked('CLOSURE_SCHEMA_REQUIRED');
+  // Any governed execution/handoff remains under its original completion policy.
+  const governed=(await client.query(`SELECT
+    EXISTS(SELECT 1 FROM purchase_orders WHERE request_id=$1)
+    OR EXISTS(SELECT 1 FROM goods_receipts WHERE request_id=$1)
+    OR EXISTS(SELECT 1 FROM warehouse_supply_items w WHERE w.request_id=$1 OR EXISTS(SELECT 1 FROM requested_items i WHERE i.id=w.requested_item_id AND i.request_id=$1))
+    OR EXISTS(SELECT 1 FROM scop_requirement_profiles WHERE request_id=$1)
+    OR EXISTS(SELECT 1 FROM procurement_awards WHERE request_id=$1)
+    OR EXISTS(SELECT 1 FROM rfx_events WHERE request_id=$1)
+    OR EXISTS(SELECT 1 FROM procurement_item_events WHERE request_id=$1 AND overage_approval_status='pending')
+    OR EXISTS(SELECT 1 FROM inventory_reservations WHERE ((lower(trim(document_type)) IN ('request','purchase_request') AND ltrim(trim(document_id),'0')=$1::text) OR (lower(trim(document_type)) IN ('requested_item','request_item') AND ltrim(trim(document_id),'0') IN (SELECT id::text FROM requested_items WHERE request_id=$1)))) AS present`,[request.id])).rows[0]?.present;
+  if (governed || completion.procurement_started || completion.receipt_complete || completion.partially_received || completion.stock_resolved || completion.partially_fulfilled || completion.fulfillment_complete || (completion.items || []).some(item=>item.stock_resolved || item.inspection_pending)) return blocked('GOVERNED_FULFILLMENT_REQUIRED');
+  const items=(await client.query(`SELECT id,item_name,quantity::text AS quantity,COALESCE(purchased_quantity,0)::text AS purchased_quantity,
+    GREATEST(quantity-COALESCE(purchased_quantity,0),0)::text AS unpurchased_quantity,unit_of_measure,
+    approval_status,procurement_status,procurement_comment,
+    quantity>0 AS valid_demand,quantity>0 AND COALESCE(purchased_quantity,0)>=quantity AS purchased_in_full
+    FROM requested_items WHERE request_id=$1 ORDER BY id FOR SHARE`,[request.id])).rows;
+  const normalized=x=>String(x||'').trim().toLowerCase();
+  const eligible=items.filter(x=>normalized(x.approval_status)!=='rejected');
+  const final=new Set(['completed','not_procured','unable_to_procure','canceled','cancelled','purchased']);
+  if (!eligible.length || eligible.some(x=>!x.valid_demand || !final.has(normalized(x.procurement_status)) || (normalized(x.procurement_status)==='purchased' && !x.purchased_in_full) || !['','approved'].includes(normalized(x.approval_status)))) return blocked('ITEM_DECISIONS_NOT_FINAL');
+  if (!eligible.some(x=>normalized(x.procurement_status)!=='purchased')) return blocked('NO_FINAL_DISPOSITION_EXCEPTION');
+  const snapshot=require('node:crypto').createHash('sha256').update(JSON.stringify({requestId:request.id,instituteId:request.institute_id,items})).digest('hex');
+  return {can_close:true,snapshot,items,basis:'LEGACY_FINAL_DISPOSITIONS_NOT_FULFILLMENT'};
+}
+async function assertFinalDispositionClosure(client, request, input) {
+  const ready=await finalDispositionReadiness(client,request,input.actor,await project(client,request));
+  if (!ready.can_close) throw fail(409,'This request requires its governed approval or fulfillment workflow',ready.code);
+  if (ready.snapshot!==input.metadata?.finalDispositionSnapshot) throw fail(409,'Item decisions changed. Refresh and review them before closing.','STALE_FINAL_DISPOSITIONS');
+  if (!input.reason || input.reason.length<10 || input.reason.length>2000) throw fail(400,'A closure reason of 10 to 2000 characters is required','CLOSURE_REASON_REQUIRED');
+  return {basis:ready.basis,items:ready.items,physicalFulfillmentVerified:false,financialSettlementChanged:false};
+}
+async function closeFinalDispositions(requestId,input,command,suppliedClient=null) {
+  return withTransaction(async client=>{
+    const a=await actor(client,input);
+    const request=(await client.query('SELECT * FROM requests WHERE id=$1 FOR UPDATE',[id(requestId)])).rows[0];
+    if(!request)throw fail(404,'Request not found','REQUEST_NOT_FOUND');
+    await canRead(client,a,request);
+    if(String(a.institute_id)!==String(request.institute_id) || !a.hasPermission('requests.manage'))throw fail(403,'Permission required: requests.manage in the owning institute','PERMISSION_DENIED');
+    await require('../policies/requestPolicy').assertCanTransition({actor:a,request,permission:'requests.manage',requireExplicitPermission:true});
+    // Parent lock serializes retries and canonical PO/handoff writers. A committed
+    // closure is never replayed, including after audit/outbox acknowledgment loss.
+    if(String(request.status).toLowerCase()==='closed'){
+      const prior=(await client.query("SELECT details FROM audit_logs WHERE target_type='request' AND target_id=$1 AND action='request.closed'",[request.id])).rows;
+      const recorded=prior.some(row=>{try{const e=typeof row.details==='string'?JSON.parse(row.details):row.details;return e?.metadata?.closureBasis==='LEGACY_FINAL_DISPOSITIONS_NOT_FULFILLMENT' && String(e.instituteId)===String(request.institute_id);}catch{return false;}});
+      if(!recorded)throw fail(409,'Request was closed by a different workflow; review its history','REQUEST_ALREADY_CLOSED');
+      return {requestId:request.id,after:'Closed',changed:false,idempotent:true};
+    }
+    const {StatusTransitionService}=require('../domain/statusTransitionService');
+    const transitions=new StatusTransitionService().register('request',{transitions:{Approved:['Closed'],'In Progress':['Closed']},terminalStates:['Closed']});
+    const lifecycle=require('./requestLifecycleService').createRequestLifecycleService({transitions,completionGuard:assertFinalDispositionClosure});
+    return lifecycle.transition({requestId:request.id,actor:a,toStatus:'Closed',permission:'requests.manage',expectedStatus:request.status,reason:typeof command?.reason==='string'?command.reason.trim():'',idempotencyKey:`final-disposition-close:${request.id}`,allowIdempotent:true,metadata:{closureBasis:'LEGACY_FINAL_DISPOSITIONS_NOT_FULFILLMENT',finalDispositionSnapshot:command?.snapshot}},client);
+  },{client:suppliedClient});
+}
 async function get(requestId, input, suppliedClient = null) {
   return withTransaction(
     async (client) => {
@@ -97,7 +167,8 @@ async function get(requestId, input, suppliedClient = null) {
       ).rows[0];
       if (!r) throw fail(404, "Request not found", "REQUEST_NOT_FOUND");
       await canRead(client, a, r);
-      return project(client, r);
+      const completion=await project(client,r);
+      return {...completion,final_disposition_closure:await finalDispositionReadiness(client,r,a,completion)};
     },
     { client: suppliedClient },
   );
@@ -196,6 +267,9 @@ async function complete(requestId, input, suppliedClient = null) {
   );
 }
 module.exports = {
+  closeFinalDispositions,
+  finalDispositionReadiness,
+  assertFinalDispositionClosure,
   get,
   project,
   actor,

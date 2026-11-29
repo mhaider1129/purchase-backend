@@ -18,6 +18,16 @@ async function reserve(input, suppliedClient = null) {
   if (!(quantity > 0) || !input.documentType || input.documentId == null || !input.idempotencyKey) throw new InventoryError('INVALID_RESERVATION', 'Positive quantity, document reference, and idempotency key are required', 400);
   return withTransaction(async (client) => {
     const warehouse = await authorize(client, input, input.warehouseId, 'inventory.reserve');
+    const documentType=String(input.documentType).trim().toLowerCase();
+    if(['request','purchase_request','requested_item','request_item'].includes(documentType)){
+      if(!/^[1-9]\d*$/.test(String(input.documentId))) throw new InventoryError('INVALID_RESERVATION','A positive request reference is required',400);
+      const reference=['requested_item','request_item'].includes(documentType)
+        ? 'SELECT r.* FROM requests r JOIN requested_items i ON i.request_id=r.id WHERE i.id=$1 FOR UPDATE OF r'
+        : 'SELECT * FROM requests WHERE id=$1 FOR UPDATE';
+      const request=(await client.query(reference,[input.documentId])).rows[0];
+      if(!request || String(request.institute_id)!==String(warehouse.institute_id)) throw new InventoryError('INSTITUTE_SCOPE_DENIED','Reservation request is outside institute scope',403);
+      if(String(request.status).trim().toLowerCase()==='closed') throw new InventoryError('REQUEST_CLOSED','Closed requests cannot reserve inventory',409);
+    }
     if (input.instituteId != null && Number(input.instituteId) !== Number(warehouse.institute_id)) throw new InventoryError('INSTITUTE_SCOPE_DENIED', 'Reservation institute does not match warehouse', 403);
     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`reservation:${input.idempotencyKey}`]);
     const duplicate = await client.query('SELECT * FROM inventory_reservations WHERE idempotency_key=$1', [input.idempotencyKey]);

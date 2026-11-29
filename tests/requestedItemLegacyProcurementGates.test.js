@@ -62,3 +62,26 @@ test.each([null, "free_text", "pending_item_creation"])(
     }
   },
 );
+
+test.each([
+ [updateItemProcurementStatus,{procurement_status:'pending'}],
+ [updateItemProcurementStatus,{procurement_status:'not_procured'}],
+ [updateItemPurchasedQuantity,{purchased_quantity:2}],
+])('closed final decisions cannot be changed through legacy item endpoints (%j)',async(handler,body)=>{
+ const item={id:11,request_id:3,request_status:'Closed',assigned_to:7};
+ const client={release:jest.fn(),query:jest.fn(async sql=>sql.includes('SELECT ri.*')?{rowCount:1,rows:[item]}:{rows:[]})};
+ pool.connect.mockResolvedValue(client);const next=jest.fn();
+ await handler({params:{item_id:11},body,user:{id:7,hasPermission:()=>true}},{json:jest.fn()},next);
+ expect(next).toHaveBeenCalledWith(expect.objectContaining({statusCode:409}));
+ expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+ expect(client.query.mock.calls.some(([sql])=>/^\s*UPDATE public.requested_items/.test(sql))).toBe(false);
+});
+
+test('closed requests reject new requested lines under the parent row lock',async()=>{
+ const client={release:jest.fn(),query:jest.fn(async sql=>sql.includes('SELECT request_type,status')?{rows:[{request_type:'Non-Stock',status:'Closed'}]}:{rows:[]})};
+ pool.connect.mockResolvedValue(client);const next=jest.fn();
+ await require('../controllers/requestedItemsController').addRequestedItems({body:{request_id:3,items:[{item_name:'New demand',quantity:1}]},user:{id:7}},{json:jest.fn()},next);
+ expect(next).toHaveBeenCalledWith(expect.objectContaining({statusCode:409}));
+ expect(client.query).toHaveBeenCalledWith('SELECT request_type,status FROM requests WHERE id = $1 FOR UPDATE',[3]);
+ expect(client.query.mock.calls.some(([sql])=>/^\s*INSERT INTO public.requested_items/.test(sql))).toBe(false);
+});

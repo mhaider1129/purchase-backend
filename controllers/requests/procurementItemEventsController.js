@@ -401,6 +401,9 @@ const decideProcurementOverage = async (req, res, next) => {
     const supportsDecisionMetadata = ['overage_decided_by', 'overage_decided_at', 'overage_decision_note']
       .every((column) => metadataColumns.has(column));
     await client.query('BEGIN');
+    const parent=(await client.query('SELECT status FROM requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
+    if(!parent)throw createHttpError(404,'Request not found');
+    if(String(parent.status).trim().toLowerCase()==='closed')throw createHttpError(409,'This request is closed and procurement decisions are final');
     const eventRes = await client.query(
       `SELECT pie.*, ri.item_name, ri.quantity, ri.purchased_quantity, ri.unit_cost AS current_unit_cost,
               ri.total_cost AS current_total_cost

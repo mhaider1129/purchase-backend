@@ -15,7 +15,9 @@ const isPoNumberCollision = (error) => error?.code === '23505' && (
   || /\bpo_number\b/i.test(String(error.detail || ''))
 );
 const createPurchaseOrderFromAwards = async ({ repository, requestId: routeRequestId = null, awardIds, quantities = {}, actor, input = {}, auditService = defaultAudit, outbox = defaultOutbox }) => repository.withTransaction(async (tx) => {
-  actor = (await authorizeCommand(tx, actor, 'procure-to-pay.purchase-orders.manage', {requestId:routeRequestId,awardIds,rfxId:input.rfx_id,rfxResponseId:input.rfx_response_id,contractId:input.contract_id})).actor;
+  const context=await authorizeCommand(tx, actor, 'procure-to-pay.purchase-orders.manage', {requestId:routeRequestId,awardIds,rfxId:input.rfx_id,rfxResponseId:input.rfx_response_id,contractId:input.contract_id});
+  actor=context.actor;
+  if(String(context.request?.status || '').trim().toLowerCase()==='closed') throw Object.assign(new Error('Closed requests cannot create purchase orders'),{code:'REQUEST_CLOSED',statusCode:409});
 
   if (!Array.isArray(awardIds) || !awardIds.length) throw Object.assign(new Error('At least one award is required'), { code: 'AWARD_REQUIRED' });
   const awards = await tx.lockAwards(awardIds);

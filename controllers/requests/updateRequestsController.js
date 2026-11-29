@@ -727,7 +727,16 @@ const requestHodApproval = async (req, res, next) => {
 };
 
 const markRequestAsCompleted = async (req,res,next) => {
-  try {const result=await require('../../services/procurementCompletionService').complete(req.params.id,req.user);res.json({message:'Request completion verified against authoritative fulfillment evidence',status:result.after,completion:result.completion});}catch(e){next(e);}
+  try {
+    const service=require('../../services/procurementCompletionService');
+    if(req.body?.resolution==='final_dispositions'){
+      const result=await service.closeFinalDispositions(req.params.id,req.user,req.body);
+      return res.json({message:'Request closed with recorded procurement exceptions; physical fulfillment and settlement are unchanged',status:result.after,changed:result.changed});
+    }
+    if(req.body?.resolution)throw createHttpError(400,'Unknown completion resolution');
+    const result=await service.complete(req.params.id,req.user);
+    res.json({message:'Request completion verified against authoritative fulfillment evidence',status:result.after,completion:result.completion});
+  } catch(e){next(e);}
 };
 
 const updateRequestCost = async (req, res, next) => {

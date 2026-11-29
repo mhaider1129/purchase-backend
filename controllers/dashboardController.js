@@ -1,5 +1,5 @@
 const reporting = require('../services/procurementReportingService');
-const {stockItemSql,fulfilledItemSql,effectiveRequestStatusSql,completedRequestSql}=require('../services/requestFulfillmentSql');
+const {stockItemSql,fulfilledItemSql,effectiveRequestStatusSql,inactiveRequestSql}=require('../services/requestFulfillmentSql');
 //controllers/dashboardController.js
 const pool = require('../config/db');
 const {activeSecondsSql,activeDaysSql}=require('../services/approvalTimingSql');
@@ -595,7 +595,7 @@ const getWorkloadAnalysis = async (req, res) => {
             AVG(${activeDaysSql('r.id','r.created_at','CURRENT_TIMESTAMP')})
               FILTER (WHERE a.status = ANY($1) AND a.is_active = TRUE) AS avg_age_days
           FROM approvals a
-          JOIN requests r ON a.request_id = r.id AND NOT ${completedRequestSql('r')}
+          JOIN requests r ON a.request_id = r.id AND NOT ${inactiveRequestSql('r')}
         `, [filters.pendingStatuses]),
         database.query(`
           SELECT
@@ -610,7 +610,7 @@ const getWorkloadAnalysis = async (req, res) => {
               FILTER (WHERE a.status = ANY($1) AND a.is_active = TRUE) AS avg_age_days
           FROM approvals a
           LEFT JOIN users u ON a.approver_id = u.id
-          JOIN requests r ON a.request_id = r.id AND NOT ${completedRequestSql('r')}
+          JOIN requests r ON a.request_id = r.id AND NOT ${inactiveRequestSql('r')}
           LEFT JOIN departments d ON r.department_id = d.id
           WHERE a.is_active = TRUE
             AND COALESCE(a.is_superseded, FALSE) = FALSE
@@ -625,7 +625,7 @@ const getWorkloadAnalysis = async (req, res) => {
             COUNT(*) FILTER (WHERE a.is_urgent = TRUE) AS urgent_count,
             AVG(${activeDaysSql('r.id','r.created_at','CURRENT_TIMESTAMP')}) AS avg_age_days
           FROM approvals a
-          JOIN requests r ON a.request_id = r.id AND NOT ${completedRequestSql('r')}
+          JOIN requests r ON a.request_id = r.id AND NOT ${inactiveRequestSql('r')}
           WHERE a.is_active = TRUE
             AND COALESCE(a.is_superseded, FALSE) = FALSE
             AND a.status = ANY($1)
@@ -639,7 +639,7 @@ const getWorkloadAnalysis = async (req, res) => {
             COUNT(*) FILTER (WHERE r.is_urgent) AS urgent_count,
             AVG(${activeDaysSql('r.id','r.created_at','CURRENT_TIMESTAMP')}) AS avg_age_days
           FROM approvals a
-          JOIN requests r ON a.request_id = r.id AND NOT ${completedRequestSql('r')}
+          JOIN requests r ON a.request_id = r.id AND NOT ${inactiveRequestSql('r')}
           LEFT JOIN departments d ON r.department_id = d.id
           WHERE a.is_active = TRUE
             AND COALESCE(a.is_superseded, FALSE) = FALSE

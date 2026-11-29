@@ -741,6 +741,7 @@ async function run(client, url, c) {
       "10.000000",
     );
   });
+  await require('./finalDispositionClosure.postgres').run(client,url);
   console.log(`SCOP foundation PostgreSQL scenarios passed: ${passed}`);
 }
 module.exports = { capture, run };

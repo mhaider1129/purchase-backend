@@ -15,6 +15,7 @@ const fail = (statusCode, message) =>
   Object.assign(new Error(message), { statusCode });
 const CONTRACT = "canonical_completion_v1";
 const CATEGORIES = Object.freeze({
+  closed_unfulfilled: "Closed with outstanding or unverified fulfillment",
   awaiting_approval: "Awaiting approval",
   awaiting_procurement: "Awaiting procurement",
   procurement_in_progress: "Procurement in progress",
@@ -31,6 +32,7 @@ const categorySql = (c = "c.value") => `CASE
  WHEN (${c}->>'terminal')::boolean THEN 'cancelled_rejected'
  WHEN (${c}->>'evidence_gap')::boolean THEN 'evidence_review'
  WHEN (${c}->>'fulfillment_complete')::boolean THEN 'fully_fulfilled'
+ WHEN lower(trim(${c}->>'stored_status'))='closed' THEN 'closed_unfulfilled'
  WHEN NOT (${c}->>'approved_demand')::boolean THEN 'awaiting_approval'
  WHEN (${c}->>'partially_fulfilled')::boolean THEN 'partially_fulfilled'
  WHEN EXISTS(SELECT 1 FROM jsonb_array_elements(${c}->'items') ci WHERE (ci->>'inspection_pending')::boolean) THEN 'awaiting_technical_acceptance'

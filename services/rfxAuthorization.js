@@ -15,7 +15,7 @@ const equal = (a, b) => a != null && b != null && String(a) === String(b);
 async function authorize(
   client,
   actor,
-  { requestId, eventId, responseId, itemId, supplierId, contractId } = {},
+  { requestId, eventId, responseId, itemId, supplierId, contractId, requireOpen = false } = {},
 ) {
   actor = await finance.loadActor(client, actor, "rfx.manage");
   if (requestId != null) requestId = finance.id(requestId);
@@ -52,6 +52,7 @@ async function authorize(
     "rfx.manage",
     { requestId, contractId },
   );
+  if(requireOpen && String(context.request?.status || '').trim().toLowerCase()==='closed') throw finance.fail(409,'Closed requests cannot start or modify sourcing','REQUEST_CLOSED');
   if (!requestId) throw missing(); // Unlinked legacy events have no proven owner.
   if (event) {
     const locked = (
@@ -236,6 +237,7 @@ async function authorizeAward(tx, actor, item, supplier, input) {
   const ctx = await authorize(tx.client, actor, {
     itemId: item.id,
     supplierId: supplier.id,
+    requireOpen: true,
   });
   await assertActiveSourcing(tx.client, ctx);
   const actual = (

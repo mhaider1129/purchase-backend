@@ -148,7 +148,7 @@ const createRfxEvent = async (req, res, next) => {
   try {
     const created = await sourcing.transaction(
       req.user,
-      { requestId },
+      { requestId, requireOpen: true },
       async (client, ctx) => {
         await sourcing.assertActiveSourcing(client, ctx);
         await assertRequestItemsReadyForSourcing(

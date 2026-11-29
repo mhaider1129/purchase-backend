@@ -37,6 +37,10 @@ const effectiveRequestStatusSql = (request = "r", completion = projectionSql(req
 // Existing operational archive/queue contract. Never use this to authorize fulfillment.
 const completedRequestSql = (request = "r") =>
   `lower(trim(${effectiveRequestStatusSql(request)})) IN ('completed','received','available in stock')`;
+// Operational closure leaves unfulfilled quantities visible in reporting; it is
+// excluded from active work without entering the physical Completed filter.
+const inactiveRequestSql = (request = "r") =>
+  `lower(trim(${effectiveRequestStatusSql(request)})) IN ('completed','received','available in stock','closed')`;
 const fullyFulfilledRequestSql = (request = "r") =>
   `COALESCE((${projectionSql(request)}->>'fulfillment_complete')::boolean,false)`;
 module.exports = {
@@ -48,5 +52,6 @@ module.exports = {
   stockResolvedRequestSql,
   effectiveRequestStatusSql,
   completedRequestSql,
+  inactiveRequestSql,
   fullyFulfilledRequestSql,
 };

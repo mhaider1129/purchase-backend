@@ -114,12 +114,12 @@ const recalculateRequestProcurementStatus = async (client, requestId) => {
   const { rows } = await client.query(
     `SELECT
        COUNT(*)::int AS total_items,
-       COUNT(*) FILTER (WHERE COALESCE(purchased_quantity, 0) >= quantity)::int AS fully_procured_items,
+       COUNT(*) FILTER (WHERE quantity > 0 AND COALESCE(purchased_quantity, 0) >= quantity AND lower(trim(COALESCE(procurement_status,''))) NOT IN ('not_procured','unable_to_procure'))::int AS fully_procured_items,
        COUNT(*) FILTER (WHERE COALESCE(purchased_quantity, 0) > 0)::int AS started_items
      FROM public.requested_items
      WHERE request_id = $1
-       AND COALESCE(approval_status, 'Approved') <> 'Rejected'
-       AND COALESCE(procurement_status, '') NOT IN ('not_procured', 'canceled', 'cancelled', 'unable_to_procure')`,
+       AND lower(trim(COALESCE(approval_status, 'Approved'))) <> 'rejected'
+       AND lower(trim(COALESCE(procurement_status, ''))) NOT IN ('canceled', 'cancelled')`,
     [requestId]
   );
 
@@ -135,7 +135,9 @@ const recalculateRequestProcurementStatus = async (client, requestId) => {
          AND COALESCE(NULLIF(LOWER(TRIM(status)), ''), 'pending') NOT IN ('completed', 'received', 'rejected', 'cancelled', 'canceled', 'closed')`,
       [requestId]
     );
-    return 'Partially Procured';
+    // Preserve the compatibility lifecycle code above; return commercial progress.
+    return Number(summary.total_items) > 0 && Number(summary.fully_procured_items) === Number(summary.total_items)
+      ? 'Fully Procured' : 'Partially Procured';
   }
 
   await client.query(

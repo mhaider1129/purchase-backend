@@ -23,7 +23,7 @@ test("management query preserves results and evaluates completion once per scope
     await db.query("BEGIN");
     await db.query(`
  CREATE TEMP TABLE requests(id int PRIMARY KEY,institute_id int,department_id int,status text,request_type text DEFAULT 'Medical Device',maintenance_ref_number text);
- CREATE TEMP TABLE requested_items(id int PRIMARY KEY,request_id int,item_name text,approval_status text DEFAULT 'Approved',procurement_status text DEFAULT 'pending');
+ CREATE TEMP TABLE requested_items(id int PRIMARY KEY,request_id int,item_name text,approval_status text DEFAULT 'Approved',procurement_status text DEFAULT 'pending',quantity numeric DEFAULT 1,purchased_quantity numeric DEFAULT 0);
  CREATE TEMP TABLE users(id int PRIMARY KEY,role text,institute_id int,department_id int);
  CREATE TEMP TABLE approvals(id int PRIMARY KEY,request_id int,approver_id int,status text,is_superseded bool DEFAULT false);
  CREATE TEMP TABLE approval_logs(approval_id int,request_id int,approver_id int,action text,comments text);
@@ -174,4 +174,36 @@ test("management transaction deadline rolls back and does not leak to later pool
   } finally {
     await db.end();
   }
+});
+
+test("registered purchasing corrects historical partial labels without granting fulfillment", async () => {
+  const { effectiveRequestStatusSql } = require('../services/requestFulfillmentSql');
+  const db = new Client({connectionString:disposableDatabaseUrl(process.env.P2P_LOCAL_DATABASE_URL)});
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query(`CREATE TEMP TABLE requests(id int PRIMARY KEY,institute_id int DEFAULT 7,status text DEFAULT 'Partially Procured',request_type text DEFAULT 'Non-Stock',completion jsonb DEFAULT '{}');
+      CREATE TEMP TABLE requested_items(id int PRIMARY KEY,request_id int,quantity numeric,purchased_quantity numeric,approval_status text DEFAULT 'Approved',procurement_status text DEFAULT 'purchased');
+      CREATE FUNCTION public.canonical_procurement_completion(integer,integer,integer) RETURNS jsonb LANGUAGE sql AS $$ SELECT completion FROM pg_temp.requests WHERE id=$1 AND institute_id=$2 $$;
+      INSERT INTO requests(id) SELECT generate_series(1,13);
+      INSERT INTO requested_items(id,request_id,quantity,purchased_quantity) VALUES
+       (1,1,30,30),(2,2,30,10),(3,3,1,1),(4,3,2,2),(5,4,1,1),(6,4,2,0),
+       (7,5,1,1),(8,6,1,1),(9,7,1,1),(10,8,0,0),(11,9,NULL,1),
+       (12,10,9007199254740993.123456,9007199254740993.123455),
+       (13,11,9007199254740993.123456,9007199254740993.123456),(14,12,1,1),(15,13,1,1);
+      UPDATE requested_items SET approval_status='Rejected' WHERE id=6;
+      UPDATE requests SET status='Rejected' WHERE id=5;
+      UPDATE requests SET request_type='Warehouse Supply' WHERE id=6;
+      UPDATE requests SET completion='{"fulfillment_complete":true}' WHERE id=7;
+      UPDATE requested_items SET procurement_status='unable_to_procure' WHERE id=14;
+      UPDATE requests SET status='technical_inspection_pending' WHERE id=13;
+      INSERT INTO requests(id) VALUES(14);
+      INSERT INTO requests(id,status) VALUES(15,'Completed');`);
+    const rows=(await db.query(`SELECT r.id,${effectiveRequestStatusSql('r')} AS status FROM requests r ORDER BY id`)).rows;
+    const expected=['Fully Procured','Partially Procured','Fully Procured','Fully Procured','Rejected','Partially Procured','Completed','Partially Procured','Partially Procured','Partially Procured','Fully Procured','Partially Procured','technical_inspection_pending','Partially Procured','Completed'];
+    assert.deepEqual(rows.map(x=>x.status),expected);
+    assert.equal((await db.query("SELECT status FROM requests WHERE id=1")).rows[0].status,'Partially Procured','read projection must not backfill history');
+    assert.equal((await db.query("SELECT public.canonical_procurement_completion(1,7,NULL) AS c")).rows[0].c.can_complete,undefined,'purchasing must not invent completion authority');
+    await db.query('ROLLBACK');
+  } finally {await db.end();}
 });

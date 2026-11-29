@@ -82,8 +82,9 @@ const checkWorkspaceAccess = async (requestId, user) => {
 const buildRequestSummary = (request, approvals, items) => {
   const activeApproval = approvals.find((approval) => approval.is_active && normalize(approval.status) === 'pending');
   const pendingApprovals = approvals.filter((approval) => normalize(approval.status) === 'pending');
-  const remainingTotal = items.reduce((sum, item) => sum + Number(item.remaining_quantity || 0), 0);
-  const procurementStatus = remainingTotal <= 0 && items.length > 0 ? 'completed' : items.some((item) => Number(item.purchased_quantity || 0) > 0) ? 'partially_procured' : request.status;
+  const eligibleItems = items.filter(item => normalize(item.approval_status) !== 'rejected' && !['canceled','cancelled'].includes(normalize(item.procurement_status)));
+  const remainingTotal = eligibleItems.reduce((sum, item) => sum + Number(item.remaining_quantity || 0), 0);
+  const procurementStatus = normalize(request.status) === 'fully procured' ? 'Fully Procured' : eligibleItems.some((item) => Number(item.purchased_quantity || 0) > 0) ? 'partially_procured' : request.status;
 
   let currentBottleneck = 'Request review';
   let nextRequiredAction = 'Review request status';
@@ -97,6 +98,9 @@ const buildRequestSummary = (request, approvals, items) => {
   } else if (activeApproval) {
     currentBottleneck = `Approval level ${activeApproval.approval_level}`;
     nextRequiredAction = `Awaiting ${activeApproval.approver_name || 'approver'} approval`;
+  } else if (normalize(request.status) === 'fully procured') {
+    currentBottleneck = 'Receiving and fulfillment';
+    nextRequiredAction = 'Record accepted receipt or verified warehouse issue before completing the request';
   } else if (!request.assigned_to) {
     currentBottleneck = 'Procurement assignment';
     nextRequiredAction = 'Assign request to procurement';
@@ -104,8 +108,8 @@ const buildRequestSummary = (request, approvals, items) => {
     currentBottleneck = 'Procurement execution';
     nextRequiredAction = 'Register procurement progress';
   } else {
-    currentBottleneck = 'Completion';
-    nextRequiredAction = 'Mark request completed/received if required';
+    currentBottleneck = 'Receiving and fulfillment';
+    nextRequiredAction = 'Record accepted receipt or verified warehouse issue before completing the request';
   }
 
   return {

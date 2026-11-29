@@ -234,11 +234,11 @@
     },
     {
       "path": "controllers/requests/procurementItemEventsController.js",
-      "sha256": "d4f22a79a07755633224528eeef3163a6a5dadd1c47a4489a873518f3f6f3dde"
+      "sha256": "f2cf53031e87f50930f146f3e7c7abcfc3d81af194899a20774082ca17c52b71"
     },
     {
       "path": "controllers/requests/requestWorkspaceController.js",
-      "sha256": "b90554c65d2c233acf17a472886dd5e5ca08a09b4187ca2fab1cb60805080c23"
+      "sha256": "a166959349a96ab0373361f7ad752f5e8bd98baa184cf12852a46135ab94e607"
     },
     {
       "path": "controllers/requests/saveRequestAttachments.js",
@@ -1394,7 +1394,7 @@
     },
     {
       "path": "services/requestFulfillmentSql.js",
-      "sha256": "972b3a8ec11b89ee873fa359e3d99d2bed9d12a71bd6882cf17c6381166bd8ff"
+      "sha256": "9157ee1ab4c18167731b26014223d28a874c118292640fc43fba130e26b9752f"
     },
     {
       "path": "services/requestItemResolutionService.js",
@@ -1805,7 +1805,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "5e5e8b8b357b2f7f16f0d3431f50c8d1beba602c315cc70388801df00b372e62",
+  "application_manifest_sha256": "c8d024e43b65dded8bf95165417f672f2b1ebc008f84df730662e06bcb2f734f",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -2789,8 +2789,8 @@
       "path": "sql/operator-recovery/wici-production-recovery.sql",
       "id": null,
       "classification": "generated_operator_bundle",
-      "sha256": "e2d36085084522e6c9714e22d99907ee75a5da989a86834ba59b578d6f706b71",
-      "bytes": 4216071,
+      "sha256": "0511865c2a5f161ae0d2b8c1011f684c5c3bb3a3aee6a1ab4101f957c0056145",
+      "bytes": 4216074,
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 1234,
       "header": "-- Generated offline. Review checksum, actor, environment and release before manual SQL Editor execution.\n-- Historical migrations remain UNVERIFIED. This bundle never replays a frozen file.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='5min';\nSET LOCAL search_path = public, extensions, pg_catalog;"

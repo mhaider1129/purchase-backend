@@ -10,10 +10,29 @@ const fulfilledItemSql = (item = "ri") =>
   `COALESCE((${itemProjectionSql(item)}->>'fulfillment_complete')::boolean,false)`;
 const stockResolvedRequestSql = (request = "r", completion = projectionSql(request)) =>
   `(${request}.request_type<>'Warehouse Supply' AND COALESCE((${completion}->>'stock_resolved')::boolean,false))`;
+// Registered purchasing is a commercial display dimension, not fulfillment.
+// Keep persisted lifecycle codes unchanged so canonical approval/receipt rules
+// continue to read their established status vocabulary. This corrects historical
+// partial labels at read time without a backfill or extra canonical evaluation.
+const fullyPurchasedRequestSql = (request = "r") => `(
+ ${request}.request_type <> 'Warehouse Supply'
+ AND EXISTS (SELECT 1 FROM requested_items purchased_line
+   WHERE purchased_line.request_id=${request}.id
+   AND lower(trim(COALESCE(purchased_line.approval_status,'approved'))) <> 'rejected'
+   AND lower(trim(COALESCE(purchased_line.procurement_status,''))) NOT IN ('canceled','cancelled'))
+ AND NOT EXISTS (SELECT 1 FROM requested_items purchased_line
+   WHERE purchased_line.request_id=${request}.id
+   AND lower(trim(COALESCE(purchased_line.approval_status,'approved'))) <> 'rejected'
+   AND lower(trim(COALESCE(purchased_line.procurement_status,''))) NOT IN ('canceled','cancelled')
+   AND (purchased_line.quantity IS NULL OR purchased_line.quantity<=0
+     OR COALESCE(purchased_line.purchased_quantity,0)<purchased_line.quantity
+     OR lower(trim(COALESCE(purchased_line.procurement_status,''))) IN ('not_procured','unable_to_procure')))
+)`;
 const effectiveRequestStatusSql = (request = "r", completion = projectionSql(request)) => `(CASE
  WHEN lower(trim(${request}.status)) IN ('completed','received','closed','rejected','cancelled','canceled','available in stock','available_in_stock') THEN ${request}.status
  WHEN ${stockResolvedRequestSql(request, completion)} THEN 'Available in Stock'
  WHEN COALESCE((${completion}->>'fulfillment_complete')::boolean,false) THEN 'Completed'
+ WHEN lower(trim(${request}.status)) IN ('approved','assigned','in progress','partially procured','partially_procured') AND ${fullyPurchasedRequestSql(request)} THEN 'Fully Procured'
  ELSE ${request}.status END)`;
 // Existing operational archive/queue contract. Never use this to authorize fulfillment.
 const completedRequestSql = (request = "r") =>
@@ -22,6 +41,7 @@ const fullyFulfilledRequestSql = (request = "r") =>
   `COALESCE((${projectionSql(request)}->>'fulfillment_complete')::boolean,false)`;
 module.exports = {
   projectionSql,
+  fullyPurchasedRequestSql,
   itemProjectionSql,
   stockItemSql,
   fulfilledItemSql,

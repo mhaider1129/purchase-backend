@@ -1,7 +1,6 @@
 // controllers/usersController.js
 const pool = require('../config/db');
 const createHttpError = require('../utils/httpError');
-const { applyDefaultRolePermissions } = require('../utils/permissionService');
 const ensureRequesterSectionAssignments = require('../utils/ensureRequesterSectionAssignments');
 
 const ensureInstituteMatch = async (client, instituteId, { departmentId, warehouseId }) => {
@@ -226,7 +225,6 @@ const assignUser = async (req, res, next) => {
       }
     }
 
-    const roleChanged = roleProvided && targetRoleName !== existingUser.role;
 
     if (roleProvided) {
       const privilegedRoles = ['admin'];
@@ -281,11 +279,8 @@ const assignUser = async (req, res, next) => {
       );
     }
 
-    if (roleChanged) {
-      await applyDefaultRolePermissions(userId, targetRoleName, {
-        replaceExisting: true,
-      });
-    }
+    // Direct grants have independent provenance. Changing the legacy role must
+    // not erase/reseed them; inherited grants follow role_permissions at read.
 
     res.json({ success: true });
   } catch (err) {

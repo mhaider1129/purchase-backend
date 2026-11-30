@@ -5,6 +5,10 @@
       "sha256": "51996eb7feb1ed786ee8b479d278a7657b4575c2d5849c9a8f2ba6aa3f0e55e3"
     },
     {
+      "path": "config/accessModelSchema.json",
+      "sha256": "330a69a8af978e109e5542307b0564503ad188be45bcf84d8fdccf49397bb9cf"
+    },
+    {
       "path": "config/capabilityMatrix.js",
       "sha256": "700f6c90d7617305cb415c1386aee762f0cc1f9169f0f5d949642d5e58713978"
     },
@@ -326,7 +330,7 @@
     },
     {
       "path": "controllers/usersController.js",
-      "sha256": "fc84a6cd1d249b34aec0d85e5ba6aafa16dfdb4e54537a1a5c771886b4a2f008"
+      "sha256": "244a77bcc019f995019b186f148385e38abf844682eb48584fd0f8e77483b8a2"
     },
     {
       "path": "controllers/utils/approvalRouteVersioning.js",
@@ -565,6 +569,10 @@
       "sha256": "724b82d5a7ebd5b1063c2397fd8f9928b1c155ba7dd94bfef9ac562580f237a3"
     },
     {
+      "path": "repositories/accessModelRepository.js",
+      "sha256": "2aa01832766c7029368cf14e13190f8b5b5107c954a55c1c968624c746e29897"
+    },
+    {
       "path": "repositories/approvalPolicyRepository.js",
       "sha256": "da31aafc09c2d611f85df6709e290c4d931a9fe26a016daad67fe9bde66e194e"
     },
@@ -766,7 +774,7 @@
     },
     {
       "path": "routes/permissions.js",
-      "sha256": "f352b7dfb7dd5be471ffd16e91b5b1c0fb616f8b56f8d03bcc45b8f08fc9fb35"
+      "sha256": "2bea046ed79fbef1f627134ad29770aae06b3f9a2ee1f4e0b51f8df0da1c9f19"
     },
     {
       "path": "routes/planning.js",
@@ -935,6 +943,10 @@
     {
       "path": "scripts/lib/databaseRelease/sqlStatements.js",
       "sha256": "60ab73ca4ad910c20eb3fd39dd3e3b38954b7ad305d1b597cc7a1dd9bd8e562e"
+    },
+    {
+      "path": "services/accessModelService.js",
+      "sha256": "aa24c6d95128dc79f7cb15173021e29cce84696800545ddb45804b435f5c17d6"
     },
     {
       "path": "services/accountingEntryValidation.js",
@@ -1825,7 +1837,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "98bcea7e49ee00fdd0cd041eadbb8af55a3231de565444e06b1237921934d094",
+  "application_manifest_sha256": "13d10179b57ab54a3970ce370407dd9e741e5b9f5927724182c1bff5c56f6dd5",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -2809,8 +2821,8 @@
       "path": "sql/operator-recovery/wici-production-recovery.sql",
       "id": null,
       "classification": "generated_operator_bundle",
-      "sha256": "59f6e3702cf553a7cf620263ec86acd330f4038419a4969fe6736fb5e28452a9",
-      "bytes": 4216101,
+      "sha256": "997a9ad657a5289db37fcec5d5fdb37b1d2620398b1459a61fbbb27453705992",
+      "bytes": 4216098,
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 1234,
       "header": "-- Generated offline. Review checksum, actor, environment and release before manual SQL Editor execution.\n-- Historical migrations remain UNVERIFIED. This bundle never replays a frozen file.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='5min';\nSET LOCAL search_path = public, extensions, pg_catalog;"
@@ -2942,6 +2954,28 @@
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 18,
       "header": "-- MANUAL DATABASE MIGRATION REQUIRED. New optional feature only; never auto-run.\n-- No business records, user grants, release receipts or attestations are changed.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='60s';\nDO $preflight$",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/access-model-foundation.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "59037b2a53ad5db08673c9ec4dc8758c8909ee25e421efb3f9ed1212e47c62db",
+      "bytes": 7988,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 14,
+      "header": "-- MANUAL DATABASE MIGRATION REQUIRED. Additive personnel / PROPOSED roles only.\n-- No live permission, legacy role, approval, business row or release evidence changes.\nBEGIN;\nSET LOCAL search_path=pg_catalog,public;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='60s';",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/access-model-role-codes.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "2ce2646a89ec0b91812a3e40c1ef1f572fbbb57f4210ef14a46d11078a3d8952",
+      "bytes": 2248,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 0,
+      "header": "-- MANUAL STABLE ROLE IDENTITY REGISTRATION. No permission or role assignment.\n-- Review actual role ID/name and duplicate-name diagnostics first. Never infer IDs.\nBEGIN;\nSET LOCAL search_path=pg_catalog,public;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';",
       "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
     }
   ],

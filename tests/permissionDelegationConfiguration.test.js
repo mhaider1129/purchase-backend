@@ -34,7 +34,12 @@ test("new operator SQL is separate from frozen history and never an automatic mi
     patches = i.artifacts.filter((a) =>
       a.path.startsWith("sql/operator-configuration/"),
     );
-  expect(patches).toHaveLength(2);
+  expect(patches.map((p) => p.path).sort()).toEqual([
+    "sql/operator-configuration/access-model-foundation.sql",
+    "sql/operator-configuration/access-model-role-codes.sql",
+    "sql/operator-configuration/permission-administration-bootstrap.sql",
+    "sql/operator-configuration/permission-administration-schema.sql",
+  ]);
   expect(
     patches.every((p) => p.classification === "manual_configuration_migration"),
   ).toBe(true);

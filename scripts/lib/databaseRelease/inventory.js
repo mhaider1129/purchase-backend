@@ -91,6 +91,11 @@ function inventory() {
       entry.note =
         "Overlapping responsibility is consolidated; never replay or infer historical execution.";
     }
+    if (entry.path.startsWith("sql/operator-configuration/")) {
+      entry.classification = "manual_configuration_migration";
+      entry.note =
+        "Optional access configuration only; never enter an automatic release plan or claim historical execution.";
+    }
     if (entry.id === "073") {
       entry.classification = "manual_recovery_migration";
       entry.profile = "wici-2026-11";

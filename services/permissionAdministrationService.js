@@ -89,7 +89,7 @@ function validatePolicy(policy) {
 }
 function createService({
   database = pool,
-  policy = defaultPolicy,
+  policy = null,
   permissions = getPermissionsForUserId,
   audit = writeAuditEvent,
 } = {}) {
@@ -166,7 +166,15 @@ function createService({
       )
     ).rows;
     const effective = await permissions(targetId, client);
-    const configured = validatePolicy(policy);
+    const stored = policy
+      ? null
+      : await require("../repositories/permissionDelegationRepository").state(
+          client,
+          actor.institute_id,
+        );
+    const configured = validatePolicy(
+      policy || stored?.policy || defaultPolicy,
+    );
     const delegation = configured.administrators.find(
       (a) =>
         a.userId === actorId && a.instituteId === Number(actor.institute_id),
@@ -242,8 +250,9 @@ function createService({
       view,
       catalog,
       policy: configured,
+      policyRevision: stored?.version || null,
     });
-    return { actor, target, view, catalog };
+    return { actor, target, view, catalog, policy: configured };
   }
   async function get(actorId, targetId) {
     return withTransaction(
@@ -286,12 +295,13 @@ function createService({
       );
     return withTransaction(
       async (client) => {
-        const { actor, target, view, catalog } = await context(
-          client,
-          actorId,
-          targetId,
-          true,
-        );
+        const {
+          actor,
+          target,
+          view,
+          catalog,
+          policy: activePolicy,
+        } = await context(client, actorId, targetId, true);
         if (!view.can_edit)
           throw fail(
             403,
@@ -352,7 +362,7 @@ function createService({
           metadata: {
             contractVersion: 2,
             changedPermissions: changes,
-            policySha256: digest(policy),
+            policySha256: digest(activePolicy),
           },
         });
         return { ...after, changed: true };

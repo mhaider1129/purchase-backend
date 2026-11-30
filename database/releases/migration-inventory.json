@@ -21,6 +21,10 @@
       "sha256": "5b5e4e46290af07c47ffadc315165b4cf3d7ac8db52e21b579f00dbb1b993dfe"
     },
     {
+      "path": "config/permissionDelegationSchema.json",
+      "sha256": "3635e1db2e77233dc97ca6e37bbb4a4626e5ef68e73e119686b4fb08bd83a6fc"
+    },
+    {
       "path": "config/uploadLimits.js",
       "sha256": "f01b0bd5a3238ac119bd947db70c26e2b9a9dce12fff723a852fd728a3ecc0a7"
     },
@@ -605,6 +609,10 @@
       "sha256": "ae59ea7861f617bf7922eb5815469145da03988652cfc2cf2444414967fca5ec"
     },
     {
+      "path": "repositories/permissionDelegationRepository.js",
+      "sha256": "d252c1ceec8524ead0f74af0cedf7a19118e9b7b08317bbe861868cf71795b95"
+    },
+    {
       "path": "repositories/procurementPerformanceRepository.js",
       "sha256": "d49da66c8d18b1a780dd4e9061ffa6cfd5937fdff9223cd84d9f686de776acdb"
     },
@@ -758,7 +766,7 @@
     },
     {
       "path": "routes/permissions.js",
-      "sha256": "d3b8c4ec645ee3de1142a5f435785c76403bef3588ad29741b6dc28583f8751b"
+      "sha256": "f352b7dfb7dd5be471ffd16e91b5b1c0fb616f8b56f8d03bcc45b8f08fc9fb35"
     },
     {
       "path": "routes/planning.js",
@@ -910,7 +918,7 @@
     },
     {
       "path": "scripts/lib/databaseRelease/inventory.js",
-      "sha256": "d9aeb65cd81f18edcc12aff99bad53011e035ced097922e8ca375b6c9ac4264a"
+      "sha256": "0231a6a84d7e6d5af5cd7258e729ec49911f41e84435a79d8ee8dd93334ca86b"
     },
     {
       "path": "scripts/lib/databaseRelease/planner.js",
@@ -1218,7 +1226,11 @@
     },
     {
       "path": "services/permissionAdministrationService.js",
-      "sha256": "fb6eb5b6d185dd22e8f64bf2b745562edb36203c00667cb7274fd75c207d0f52"
+      "sha256": "9d6e23a03e0506f18a0e668ba588bcbfdd1fda6f8420a30267532d67145aa769"
+    },
+    {
+      "path": "services/permissionDelegationService.js",
+      "sha256": "f1d2520b41d8d36d028e487cacadcb87668ef0b1bd1c8aa992174c7545c0692b"
     },
     {
       "path": "services/physicalInventoryService.js",
@@ -1813,7 +1825,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "23c51ac70586f35436641152fddfe5f51692c03978012d13ab5bd8d1525da256",
+  "application_manifest_sha256": "98bcea7e49ee00fdd0cd041eadbb8af55a3231de565444e06b1237921934d094",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -2797,8 +2809,8 @@
       "path": "sql/operator-recovery/wici-production-recovery.sql",
       "id": null,
       "classification": "generated_operator_bundle",
-      "sha256": "b1c8e8836d3f38a46f9a542e51b2d69d2a33ad5ce1724980c211ec3c44c823e9",
-      "bytes": 4216104,
+      "sha256": "59f6e3702cf553a7cf620263ec86acd330f4038419a4969fe6736fb5e28452a9",
+      "bytes": 4216101,
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 1234,
       "header": "-- Generated offline. Review checksum, actor, environment and release before manual SQL Editor execution.\n-- Historical migrations remain UNVERIFIED. This bundle never replays a frozen file.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='5min';\nSET LOCAL search_path = public, extensions, pg_catalog;"
@@ -2909,6 +2921,28 @@
       "classification": "test_fixture",
       "sha256": "e27f37738855618516c5dd73196420d0e25dd9d9f93aaac4d7e33f78e18dbdc2",
       "execution_evidence": "NOT_A_DEPLOYMENT_ARTIFACT"
+    },
+    {
+      "path": "sql/operator-configuration/permission-administration-bootstrap.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "03f4a23dd886ed530fd1ecda63d75bc97500cd54d8feeceb304f8274d3f4e860",
+      "bytes": 3256,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 0,
+      "header": "-- MANUAL OWNER BOOTSTRAP. Review the project, account, institute and finite list.\n-- First install permission-administration-schema.sql. Never select an owner by role.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';\nDO $bootstrap$",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/permission-administration-schema.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "5cc3276a49fe93f59f1fcd01b07e3c9074b11b0c712e69ac1a967c3097c65d31",
+      "bytes": 6228,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 18,
+      "header": "-- MANUAL DATABASE MIGRATION REQUIRED. New optional feature only; never auto-run.\n-- No business records, user grants, release receipts or attestations are changed.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='60s';\nDO $preflight$",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
     }
   ],
   "runtime_sources": [

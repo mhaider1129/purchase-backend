@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "schema": "wici_access",
+  "tables": {
+    "owners": [
+      [
+        "user_id",
+        "integer"
+      ],
+      [
+        "institute_id",
+        "integer"
+      ],
+      [
+        "created_at",
+        "timestamp with time zone"
+      ]
+    ],
+    "owner_grants": [
+      [
+        "user_id",
+        "integer"
+      ],
+      [
+        "permission_code",
+        "text"
+      ]
+    ],
+    "delegations": [
+      [
+        "user_id",
+        "integer"
+      ],
+      [
+        "institute_id",
+        "integer"
+      ],
+      [
+        "configured_by",
+        "integer"
+      ],
+      [
+        "active",
+        "boolean"
+      ],
+      [
+        "revision",
+        "bigint"
+      ],
+      [
+        "updated_at",
+        "timestamp with time zone"
+      ]
+    ],
+    "delegation_grants": [
+      [
+        "user_id",
+        "integer"
+      ],
+      [
+        "permission_code",
+        "text"
+      ]
+    ]
+  },
+  "functions": {
+    "is_delegable": "9c80b5308463dc5dd6d9ee6383380e16a9659504feaceb5585fbad7ccf7d81e8",
+    "check_institute": "6ce3743dca92bd0a182a1a8c7d5a7020d68ae8f8836468335d31fc862f0cc7f1"
+  },
+  "constraints": [
+    {
+      "table": "owners",
+      "type": "p",
+      "columns": [
+        "user_id"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": null
+    },
+    {
+      "table": "owners",
+      "type": "u",
+      "columns": [
+        "user_id",
+        "institute_id"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": null
+    },
+    {
+      "table": "owners",
+      "type": "f",
+      "columns": [
+        "user_id"
+      ],
+      "reference": "public.users",
+      "referenceColumns": [
+        "id"
+      ],
+      "check": null
+    },
+    {
+      "table": "owners",
+      "type": "f",
+      "columns": [
+        "institute_id"
+      ],
+      "reference": "public.institutes",
+      "referenceColumns": [
+        "id"
+      ],
+      "check": null
+    },
+    {
+      "table": "owner_grants",
+      "type": "p",
+      "columns": [
+        "user_id",
+        "permission_code"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": null
+    },
+    {
+      "table": "owner_grants",
+      "type": "f",
+      "columns": [
+        "user_id"
+      ],
+      "reference": "wici_access.owners",
+      "referenceColumns": [
+        "user_id"
+      ],
+      "check": null
+    },
+    {
+      "table": "owner_grants",
+      "type": "f",
+      "columns": [
+        "permission_code"
+      ],
+      "reference": "public.permissions",
+      "referenceColumns": [
+        "code"
+      ],
+      "check": null
+    },
+    {
+      "table": "owner_grants",
+      "type": "c",
+      "columns": [
+        "permission_code"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": "is_delegablepermission_code"
+    },
+    {
+      "table": "delegation_grants",
+      "type": "p",
+      "columns": [
+        "user_id",
+        "permission_code"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": null
+    },
+    {
+      "table": "delegation_grants",
+      "type": "f",
+      "columns": [
+        "user_id"
+      ],
+      "reference": "wici_access.delegations",
+      "referenceColumns": [
+        "user_id"
+      ],
+      "check": null
+    },
+    {
+      "table": "delegation_grants",
+      "type": "f",
+      "columns": [
+        "permission_code"
+      ],
+      "reference": "public.permissions",
+      "referenceColumns": [
+        "code"
+      ],
+      "check": null
+    },
+    {
+      "table": "delegation_grants",
+      "type": "c",
+      "columns": [
+        "permission_code"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": "is_delegablepermission_code"
+    },
+    {
+      "table": "delegations",
+      "type": "p",
+      "columns": [
+        "user_id"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": null
+    },
+    {
+      "table": "delegations",
+      "type": "f",
+      "columns": [
+        "user_id"
+      ],
+      "reference": "public.users",
+      "referenceColumns": [
+        "id"
+      ],
+      "check": null
+    },
+    {
+      "table": "delegations",
+      "type": "f",
+      "columns": [
+        "institute_id"
+      ],
+      "reference": "public.institutes",
+      "referenceColumns": [
+        "id"
+      ],
+      "check": null
+    },
+    {
+      "table": "delegations",
+      "type": "f",
+      "columns": [
+        "configured_by",
+        "institute_id"
+      ],
+      "reference": "wici_access.owners",
+      "referenceColumns": [
+        "user_id",
+        "institute_id"
+      ],
+      "check": null
+    },
+    {
+      "table": "delegations",
+      "type": "c",
+      "columns": [
+        "revision"
+      ],
+      "reference": null,
+      "referenceColumns": [],
+      "check": "revision>0"
+    }
+  ]
+}

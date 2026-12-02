@@ -33,35 +33,11 @@ const deactivateUserByEmail = async (req, res) => {
       return errorResponse(res, 404, `No user found with email ${normalizedEmail}`);
     }
 
-    const targetUser = userRes.rows[0];
-
-    if (!targetUser.is_active) {
-      return successResponse(
-        res,
-        `ℹ️ User ${targetUser.email} is already deactivated`
-      );
-    }
-
-    await pool.query('UPDATE users SET is_active = false WHERE id = $1', [targetUser.id]);
-
-    try {
-      await pool.query(
-        `INSERT INTO audit_logs (action, actor_id, target_id, description)
-         VALUES ($1, $2, $3, $4)`,
-        [
-          'User Deactivated',
-          actingUserId,
-          targetUser.id,
-          `User ${targetUser.name} (ID ${targetUser.id}) was deactivated via admin tools`
-        ]
-      );
-    } catch (auditError) {
-      console.warn('⚠️ Failed to record audit log for user deactivation:', auditError);
-    }
-
-    return successResponse(
-      res,
-      `✅ User ${targetUser.email} deactivated successfully`
+    // Reuse the scoped, owner-protected, transactional deactivation writer.
+    return require('./usersController').deactivateUser(
+      { user: req.user, params: { id: String(userRes.rows[0].id) } },
+      { status: () => ({ json: (payload) => successResponse(res, payload.message) }) },
+      (error) => errorResponse(res, error.statusCode || 500, error.message),
     );
   } catch (err) {
     console.error('❌ Failed to deactivate user by email:', err);

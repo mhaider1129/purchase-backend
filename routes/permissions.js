@@ -9,6 +9,39 @@ const {
 
 router.use(authenticateUser);
 
+const ownerAdministration =
+  require("../services/ownerAdministrationService").createService();
+router.get("/owner-administration", async (req, res, next) => {
+  try {
+    res.json(await ownerAdministration.directory(req.user.id));
+  } catch (e) {
+    next(e);
+  }
+});
+router.get("/owner-administration/users/:userId", async (req, res, next) => {
+  try {
+    res.json(await ownerAdministration.get(req.user.id, req.params.userId));
+  } catch (e) {
+    next(e);
+  }
+});
+router.put(
+  "/owner-administration/users/:userId/direct-grants",
+  async (req, res, next) => {
+    try {
+      res.json(
+        await ownerAdministration.update(
+          req.user.id,
+          req.params.userId,
+          req.body,
+        ),
+      );
+    } catch (e) {
+      next(e);
+    }
+  },
+);
+
 const delegations =
   require("../services/permissionDelegationService").createService();
 router.get("/administration", async (req, res, next) => {

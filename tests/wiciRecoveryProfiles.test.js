@@ -120,7 +120,7 @@ test("operator SQL is reproducible for its authorized source-bound release", () 
       ids: ["073_wici_observed_schema_recovery"],
       environment: "production",
       actor: "WICI authorized operator",
-      releaseRef: "wici-access-model-foundation-2026-11-30-r1",
+      releaseRef: "wici-owner-administration-2026-12-01-r1",
     }),
   );
   expect(() =>

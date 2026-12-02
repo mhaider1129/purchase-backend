@@ -745,6 +745,7 @@ async function run(client, url, c) {
   await require('./permissionAdministration.postgres').run(client,url);
   await require('./permissionDelegationConfiguration.postgres').run(client,url);
   await require('./accessModelFoundation.postgres').run(client,url);
+  await require('./ownerAdministration.postgres').run(client,url);
   console.log(`SCOP foundation PostgreSQL scenarios passed: ${passed}`);
 }
 module.exports = { capture, run };

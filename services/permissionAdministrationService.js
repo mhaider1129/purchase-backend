@@ -92,6 +92,7 @@ function createService({
   policy = null,
   permissions = getPermissionsForUserId,
   audit = writeAuditEvent,
+  ownerMode = false,
 } = {}) {
   async function context(client, actorId, targetId, write = false) {
     actorId = positiveId(actorId);
@@ -179,6 +180,35 @@ function createService({
       (a) =>
         a.userId === actorId && a.instituteId === Number(actor.institute_id),
     );
+    // Owner authority requires BOTH explicit institute ownership and a direct,
+    // SQL-reviewed capability. Implicit admin/role inheritance never qualifies.
+    let ownerAuthority = false;
+    if (ownerMode) {
+      const directOwnerCapability = (
+        await client.query(
+          "SELECT EXISTS(SELECT 1 FROM public.user_permissions up JOIN public.permissions p ON p.id=up.permission_id WHERE up.user_id=$1 AND p.code='permissions.owner-administer') AS present",
+          [actorId],
+        )
+      ).rows[0]?.present;
+      ownerAuthority = !!(
+        directOwnerCapability &&
+        stored?.owners.some((o) => o.user_id === actorId && o.eligible)
+      );
+      if (!ownerAuthority)
+        throw fail(
+          403,
+          "OWNER_ADMINISTRATION_REQUIRED",
+          "Explicit institute ownership and manually configured owner administration are required",
+        );
+    }
+    const ownerTarget = !!stored?.owners.some((o) => o.user_id === targetId);
+    const ownerEditable = catalog
+      .map((c) => c.code)
+      .filter(
+        (c) =>
+          c !== "permissions.owner-administer" &&
+          !c.startsWith("requests.cross-"),
+      );
     const privileged =
       String(target.role).trim().toLowerCase() === "admin" ||
       effective.permissions.includes("permissions.manage") ||
@@ -195,10 +225,12 @@ function createService({
         values.every((v) => String(v) === String(target.institute_id)),
     );
     const canEdit = !!(
-      delegation &&
+      (ownerMode ? ownerAuthority : delegation) &&
       actorId !== targetId &&
       target.is_active &&
-      !privileged &&
+      (ownerMode
+        ? !ownerTarget && String(target.role).trim().toLowerCase() !== "admin"
+        : !privileged) &&
       boundedScopes
     );
     if (
@@ -230,23 +262,41 @@ function createService({
       data_scopes: effective.dataScopes || {},
       sources: inherited,
       can_edit: canEdit,
-      editable_permissions: canEdit ? delegation.grantablePermissions : [],
+      editable_permissions: canEdit
+        ? ownerMode
+          ? ownerEditable
+          : delegation.grantablePermissions
+        : [],
+      ...(ownerMode
+        ? {
+            administration_mode: "INSTITUTE_OWNER",
+            critical_permissions: ownerEditable.filter(protectedCode),
+            critical_confirmation: `CHANGE ACCESS FOR USER ${targetId}`,
+          }
+        : {}),
       read_only_reason: canEdit
         ? null
         : actorId === targetId
           ? "SELF_EDIT_PROHIBITED"
-          : privileged
-            ? "PROTECTED_ADMINISTRATOR"
-            : !target.is_active
-              ? "INACTIVE_TARGET"
-              : !boundedScopes
-                ? "SCOPED_TARGET_REQUIRES_REVIEW"
-                : "ADMINISTRATOR_NOT_CONFIGURED",
+          : ownerMode && ownerTarget
+            ? "OWNER_ACCOUNT_PROTECTED"
+            : (
+                  ownerMode
+                    ? String(target.role).trim().toLowerCase() === "admin"
+                    : privileged
+                )
+              ? "PROTECTED_ADMINISTRATOR"
+              : !target.is_active
+                ? "INACTIVE_TARGET"
+                : !boundedScopes
+                  ? "SCOPED_TARGET_REQUIRES_REVIEW"
+                  : "ADMINISTRATOR_NOT_CONFIGURED",
     };
     view.version = digest({
       target,
       actor,
       actorGrants,
+      ownerMode,
       view,
       catalog,
       policy: configured,
@@ -271,6 +321,7 @@ function createService({
             "direct_permissions",
             "expected_version",
             "reason",
+            ...(ownerMode ? ["critical_confirmation"] : []),
           ].includes(k),
       ) ||
       !Array.isArray(body.direct_permissions) ||
@@ -323,13 +374,25 @@ function createService({
         ]);
         if (
           changes.some(
-            (p) => protectedCode(p) || !view.editable_permissions.includes(p),
+            (p) =>
+              (!ownerMode && protectedCode(p)) ||
+              !view.editable_permissions.includes(p),
           )
         )
           throw fail(
             403,
             "GRANT_OUTSIDE_DELEGATION",
             "The requested change is outside your grantable permissions",
+          );
+        if (
+          ownerMode &&
+          changes.some(protectedCode) &&
+          body.critical_confirmation !== view.critical_confirmation
+        )
+          throw fail(
+            400,
+            "CRITICAL_ACCESS_CONFIRMATION_REQUIRED",
+            "Review critical permissions and type the exact target confirmation before saving",
           );
         if (!changes.length) return { ...view, changed: false };
         // Direct grants only. Preserve unrelated grants; never materialize inherited
@@ -353,7 +416,9 @@ function createService({
           client,
           entityType: "user",
           entityId: target.id,
-          action: "USER_DIRECT_PERMISSIONS_CHANGED",
+          action: ownerMode
+            ? "OWNER_DIRECT_PERMISSIONS_CHANGED"
+            : "USER_DIRECT_PERMISSIONS_CHANGED",
           actorUserId: actor.id,
           instituteId: actor.institute_id,
           reason,
@@ -362,6 +427,8 @@ function createService({
           metadata: {
             contractVersion: 2,
             changedPermissions: changes,
+            administrationMode: ownerMode ? "INSTITUTE_OWNER" : "DELEGATED",
+            criticalChange: changes.some(protectedCode),
             policySha256: digest(activePolicy),
           },
         });

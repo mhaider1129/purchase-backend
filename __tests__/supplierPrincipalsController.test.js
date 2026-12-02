@@ -78,7 +78,11 @@ describe('supplier principal and classification controllers', () => {
     expect(res.json).toHaveBeenCalledWith(updated);
   });
 
+  afterEach(() => jest.useRealTimers());
+
   test('creates supplier principal', async () => {
+    // The fixture expires in December 2026; keep this assertion independent of today's date.
+    jest.useFakeTimers({ now: new Date('2026-06-01T12:00:00Z') });
     const principal = {
       id: 11,
       supplier_id: 1,

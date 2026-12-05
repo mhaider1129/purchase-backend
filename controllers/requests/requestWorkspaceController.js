@@ -1,6 +1,6 @@
 const {stockItemSql,effectiveRequestStatusSql}=require('../../services/requestFulfillmentSql');
 
-const { canUpdateOwnStockRequest, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
+const { canUpdateOwnStockRequest, ownStockProcurementBlock, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
 const pool = require('../../config/db');
 const createHttpError = require('../../utils/httpError');
 const { ensureRequestedItemFinancialsTable } = require('../../utils/ensureRequestedItemFinancialsTable');
@@ -529,8 +529,10 @@ const getFullRequestDetails = async (req, res, next) => {
 
     const completion=await require('../../services/procurementCompletionService').get(requestId,req.user);
     const summary = buildRequestSummary(request, approvals, items, completion);
+    const actions = buildAvailableActions(req.user, request, approvals, items);
     res.json({
       request: summary,
+      own_stock_procurement_block: actions.includes('register_procurement_entry') ? null : ownStockProcurementBlock(req.user, request),
       completion,
       items,
       approvals,
@@ -540,7 +542,7 @@ const getFullRequestDetails = async (req, res, next) => {
       communication_notes: communicationNotes,
       audit_logs: auditLogs,
       timeline: buildTimeline(request, approvals, procurementEvents, linkedRecords, attachments, communicationNotes, auditLogs),
-      available_actions: [...buildAvailableActions(req.user, request, approvals, items),...(String(request.requester_id)===String(req.user.id) && completion.approved_demand && !completion.terminal ? ['acknowledge_verified_receipt'] : [])],
+      available_actions: [...actions,...(String(request.requester_id)===String(req.user.id) && completion.approved_demand && !completion.terminal ? ['acknowledge_verified_receipt'] : [])],
     });
   } catch (err) {
     console.error('❌ Failed to fetch full request details:', err);

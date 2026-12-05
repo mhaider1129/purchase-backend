@@ -115,6 +115,8 @@ describe('procurement item events', () => {
 
   it.each([
     [{}, 201],
+    [{ status: 'fully_approved' }, 201],
+    [{ status: 'ready_for_procurement' }, 201],
     [{ requester_id: 8 }, 403],
     [{ institute_id: 9 }, 403],
     [{ request_type: 'Non-Stock' }, 403],

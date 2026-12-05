@@ -36,3 +36,18 @@ test('opted-in warehouse keeper gets item actions on their approved stock reques
   expect(buildAvailableActions(keeper, { ...request, has_pending_approvals: true }, [], [])).not.toContain('register_procurement_entry');
   expect(buildAvailableActions({ ...keeper, hasPermission: () => false }, request, [], [])).not.toContain('register_procurement_entry');
 });
+
+test('reports why a warehouse keeper cannot register own-stock procurement', () => {
+  const { ownStockProcurementBlock } = require('../services/ownStockProcurementPolicy');
+  const keeper = { id: 7, institute_id: 1, role: 'warehouse_keeper', hasPermission: code => code === 'procurement.update-own-stock-requests' };
+  const request = { requester_id: 7, institute_id: 1, request_type: 'Stock', status: 'ready_for_procurement', has_pending_approvals: false };
+
+  expect(buildAvailableActions(keeper, request, [], [])).toContain('register_procurement_entry');
+  expect(ownStockProcurementBlock(keeper, request)).toBeNull();
+  expect(ownStockProcurementBlock(keeper, { ...request, requester_id: 8 })).toBe('requester_mismatch');
+  expect(ownStockProcurementBlock(keeper, { ...request, request_type: 'Non-Stock' })).toBe('stock_only');
+  expect(ownStockProcurementBlock(keeper, { ...request, institute_id: 2 })).toBe('institute_mismatch');
+  expect(ownStockProcurementBlock(keeper, { ...request, has_pending_approvals: true })).toBe('approval_pending');
+  expect(ownStockProcurementBlock(keeper, { ...request, status: 'Completed' })).toBe('status_ineligible');
+  expect(ownStockProcurementBlock({ ...keeper, hasPermission: () => false }, request)).toBe('permission_required');
+});

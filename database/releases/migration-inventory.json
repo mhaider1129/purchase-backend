@@ -250,7 +250,7 @@
     },
     {
       "path": "controllers/requests/requestWorkspaceController.js",
-      "sha256": "de1eea7859c508f94f467b6e649a75f8dad6cb480151747a7b89e00351e12052"
+      "sha256": "43ee233644e65b22693b39c429bc42fd729f3ee4e0d6ca7e4b2f1b47dd67d281"
     },
     {
       "path": "controllers/requests/saveRequestAttachments.js",
@@ -1218,7 +1218,7 @@
     },
     {
       "path": "services/ownStockProcurementPolicy.js",
-      "sha256": "e6060e90f7c4f4a3f8135eb6787fe040a574f74b664f8eeb7e6855afac8f56f5"
+      "sha256": "4ce52c0ce0bf5d507d73c9b9445536ef8606fdd63f44c17fa41c67da846c66e5"
     },
     {
       "path": "services/ownerAdministrationService.js",
@@ -1849,7 +1849,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "3e1a0ed475286e11720c5866f1fc729dd08737f331bad8e7aa31294aa7c6a0af",
+  "application_manifest_sha256": "1c6d97f2098659f1431c437362edfc7f1d9eaaa37697dbe4b28e6984893c8b89",
   "highest_manual_number": 73,
   "artifacts": [
     {

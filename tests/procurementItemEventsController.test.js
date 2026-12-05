@@ -52,7 +52,7 @@ const buildClient = ({ itemOverrides = {}, requestOverrides = {}, allFully = fal
     if (sql.includes('technical_review_available')) return { rows: [{technical_review_available:false}] };
     if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return {};
     if(sql==='SELECT status FROM requests WHERE id=$1 FOR UPDATE')return {rows:[state.request]};
-    if (/SELECT id, status, assigned_to, request_type FROM requests/.test(sql)) {
+    if (/SELECT r\.id, r\.status, r\.assigned_to, r\.request_type/.test(sql)) {
       return { rowCount: 1, rows: [state.request] };
     }
     if (/FROM public\.requested_items ri\s+JOIN requests r/.test(sql)) {
@@ -111,6 +111,43 @@ const buildClient = ({ itemOverrides = {}, requestOverrides = {}, allFully = fal
 describe('procurement item events', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+  });
+
+  it.each([
+    [{}, 201],
+    [{ requester_id: 8 }, 403],
+    [{ institute_id: 9 }, 403],
+    [{ request_type: 'Non-Stock' }, 403],
+    [{ status: 'Submitted' }, 403],
+    [{ has_pending_approvals: true }, 403],
+  ])('scopes warehouse keeper procurement registration (%j)', async (overrides, expectedStatus) => {
+    const client = buildClient({ requestOverrides: {
+      assigned_to: 81,
+      request_type: 'Stock',
+      requester_id: 7,
+      institute_id: 1,
+      has_pending_approvals: false,
+      ...overrides,
+    } });
+    pool.connect.mockResolvedValue(client);
+    const res = buildResponse();
+    const next = jest.fn();
+    const user = {
+      role: 'warehouse_keeper',
+      institute_id: 1,
+      hasPermission: code => code === 'procurement.update-own-stock-requests',
+    };
+
+    await addProcurementItemEvent(buildRequest({ event_quantity: 2 }, user), res, next);
+
+    if (expectedStatus === 201) {
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(client.query).toHaveBeenCalledWith('COMMIT');
+    } else {
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: expectedStatus }));
+      expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+      expect(res.status).not.toHaveBeenCalled();
+    }
   });
 
   it.each([false, true, undefined])('legacy approved-exception procurement respects saved enforcement %s', async (identityPolicy) => {
@@ -282,7 +319,7 @@ describe('procurement item events', () => {
 
     client.query.mockImplementation(async (sql, params) => {
       if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return {};
-      if (/SELECT id, status, assigned_to, request_type FROM requests/.test(sql)) {
+      if (/SELECT r\.id, r\.status, r\.assigned_to, r\.request_type/.test(sql)) {
         return { rowCount: 1, rows: [{ id: 10, status: 'Approved', assigned_to: 7, request_type: 'Warehouse Supply' }] };
       }
       if (/FROM public\.requested_items ri\s+JOIN requests r/.test(sql)) {

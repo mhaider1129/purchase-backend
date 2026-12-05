@@ -1,4 +1,6 @@
 //controllers/requestedItemsController.js
+const { hasOwnStockPermission, canUpdateOwnStockRequest, pendingApprovalSql } = require('../services/ownStockProcurementPolicy');
+const { stockItemSql } = require('../services/requestFulfillmentSql');
 const pool = require('../config/db');
 const createHttpError = require('../utils/httpError');
 const { ensureWarehouseSupplyTables } = require('../utils/ensureWarehouseSupplyTables');
@@ -399,7 +401,8 @@ const updateItemProcurementStatus = async (req, res, next) => {
     return next(err);
   }
 
-  if (!req.user.hasPermission('procurement.update-status')) {
+  const canUpdateProcurement = req.user.hasPermission('procurement.update-status');
+  if (!canUpdateProcurement && !hasOwnStockPermission(req.user)) {
     return next(createHttpError(403, 'You do not have permission to update procurement status'));
   }
 
@@ -418,7 +421,10 @@ const updateItemProcurementStatus = async (req, res, next) => {
 
     const itemRes = await client.query(
       `SELECT ri.*, r.assigned_to, r.estimated_cost AS request_estimated_cost,
-              r.request_type, r.initiated_by_technician_id, r.status AS request_status
+              r.request_type, r.initiated_by_technician_id, r.status AS request_status,
+              r.requester_id, r.institute_id,
+              ${pendingApprovalSql('r')} AS has_pending_approvals,
+              ${stockItemSql('ri')} AS is_available_in_stock
          FROM public.requested_items ri
          JOIN requests r ON ri.request_id = r.id
         WHERE ri.id = $1 FOR UPDATE OF ri,r`,
@@ -431,7 +437,32 @@ const updateItemProcurementStatus = async (req, res, next) => {
     }
 
     const item = itemRes.rows[0];
-    assertProcurementAssignmentAccess(req, item.assigned_to, 'fulfill this order item');
+    const canUseStandardAccess = canUpdateProcurement &&
+      (req.user.hasPermission('requests.manage') || (item.assigned_to && Number(item.assigned_to) === Number(user_id)));
+    const useOwnStockAccess = !canUseStandardAccess && canUpdateOwnStockRequest(req.user, {
+      ...item,
+      status: item.request_status,
+    });
+
+    if (useOwnStockAccess) {
+      if (item.is_available_in_stock || !['', 'approved'].includes(String(item.approval_status ?? '').trim().toLowerCase())) {
+        throw createHttpError(409, 'Only approved items requiring procurement can be finalized');
+      }
+      if (!['completed', 'not_procured', 'canceled'].includes(normalizedProcurementStatus)) {
+        throw createHttpError(400, 'Use a procurement entry to record quantities');
+      }
+      if (normalizedProcurementStatus === 'completed' && Number(item.purchased_quantity || 0) <= 0) {
+        throw createHttpError(409, 'Record a procured quantity before closing this item as completed');
+      }
+      if ([po_issuance_method, invoice_number, paid_cost, committed_cost, currency, po_number,
+        savings_driver, savings_notes, contract_id, contract_value_snapshot].some(value => value != null)) {
+        throw createHttpError(403, 'This permission only allows item status and comment changes');
+      }
+    } else if (canUpdateProcurement) {
+      assertProcurementAssignmentAccess(req, item.assigned_to, 'fulfill this order item');
+    } else {
+      throw createHttpError(403, 'You do not have permission to update procurement status for this request');
+    }
     if (String(item.request_status || '').trim().toLowerCase() === 'rejected') throw createHttpError(409, 'This request has been rejected and procurement is stopped');
     if (String(item.request_status || '').trim().toLowerCase() === 'closed') throw createHttpError(409, 'This request is closed and item decisions are final');
     if (['purchased','partially_procured'].includes(normalizedProcurementStatus)) await assertReadyForCommand(client, item, req.user, 'register_procurement');
@@ -460,34 +491,36 @@ const updateItemProcurementStatus = async (req, res, next) => {
       ]
     );
 
-    const requestedQty = Number(item.purchased_quantity ?? item.quantity ?? 0);
-    const computedCommitted =
-      parsedCommittedCost !== null && parsedCommittedCost !== undefined
-        ? parsedCommittedCost
-        : Number.isFinite(requestedQty) && item.unit_cost !== null && item.unit_cost !== undefined
-          ? Number((requestedQty * Number(item.unit_cost)).toFixed(2))
-          : null;
+    if (!useOwnStockAccess) {
+      const requestedQty = Number(item.purchased_quantity ?? item.quantity ?? 0);
+      const computedCommitted =
+        parsedCommittedCost !== null && parsedCommittedCost !== undefined
+          ? parsedCommittedCost
+          : Number.isFinite(requestedQty) && item.unit_cost !== null && item.unit_cost !== undefined
+            ? Number((requestedQty * Number(item.unit_cost)).toFixed(2))
+            : null;
 
-    await upsertItemFinancials(
-      client,
-      item,
-      {
-        po_number: po_number || null,
-        invoice_number: invoice_number || null,
-        paid_cost: parsedPaidCost,
-        committed_cost: computedCommitted,
-        currency: currency || null,
-        savings_driver: savings_driver || null,
-        savings_notes: savings_notes || null,
-        contract_id: parsedContractId,
-        contract_value_snapshot: parsedContractSnapshot ?? undefined,
-        savings_baseline:
-          item.request_estimated_cost !== undefined
-            ? Number(item.request_estimated_cost)
-            : undefined,
-      },
-      user_id
-    );
+      await upsertItemFinancials(
+        client,
+        item,
+        {
+          po_number: po_number || null,
+          invoice_number: invoice_number || null,
+          paid_cost: parsedPaidCost,
+          committed_cost: computedCommitted,
+          currency: currency || null,
+          savings_driver: savings_driver || null,
+          savings_notes: savings_notes || null,
+          contract_id: parsedContractId,
+          contract_value_snapshot: parsedContractSnapshot ?? undefined,
+          savings_baseline:
+            item.request_estimated_cost !== undefined
+              ? Number(item.request_estimated_cost)
+              : undefined,
+        },
+        user_id
+      );
+    }
 
     await client.query(
       `INSERT INTO request_logs (request_id, action, actor_id, comments)

@@ -198,7 +198,7 @@
     },
     {
       "path": "controllers/requestedItemsController.js",
-      "sha256": "6b777be7b621de6655fe3f53ebffe3aa9c981a25637b3c82868906a95d48b492"
+      "sha256": "33b8d42cdcd76d335a1df1ede528ce91cab4ba6079a74321764914776cfb6bae"
     },
     {
       "path": "controllers/requests/assignRequestController.js",
@@ -246,11 +246,11 @@
     },
     {
       "path": "controllers/requests/procurementItemEventsController.js",
-      "sha256": "8461f60f9d79af8bbc031ed6e6b59f8a1d7dfee47b6cd52a6496555e1548dddd"
+      "sha256": "03aadd4dbd1410ae6cde03c2e6ec86ea56023ea421fd97cd36256297e825d460"
     },
     {
       "path": "controllers/requests/requestWorkspaceController.js",
-      "sha256": "e16136d703e78768f032ee7dc94e41fd26ab89f54d059bf474cf48b46f8d28a9"
+      "sha256": "de1eea7859c508f94f467b6e649a75f8dad6cb480151747a7b89e00351e12052"
     },
     {
       "path": "controllers/requests/saveRequestAttachments.js",
@@ -1217,6 +1217,10 @@
       "sha256": "0f6f85f6242c32819b728c1e1bd88eb154a40e6629153aee0f4b8f2a0e72e0f2"
     },
     {
+      "path": "services/ownStockProcurementPolicy.js",
+      "sha256": "e6060e90f7c4f4a3f8135eb6787fe040a574f74b664f8eeb7e6855afac8f56f5"
+    },
+    {
       "path": "services/ownerAdministrationService.js",
       "sha256": "0ec3483b845a1562fef9f3f7ce8d5a18a34ecd64399ea00f78ef394d6005dd52"
     },
@@ -1845,7 +1849,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "0d5b95c025de3a5848e5e6f2d61a3e07501d7fd2bddb20ba12f7dbeb43a9d864",
+  "application_manifest_sha256": "3e1a0ed475286e11720c5866f1fc729dd08737f331bad8e7aa31294aa7c6a0af",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -2984,6 +2988,17 @@
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 0,
       "header": "-- MANUAL STABLE ROLE IDENTITY REGISTRATION. No permission or role assignment.\n-- Review actual role ID/name and duplicate-name diagnostics first. Never infer IDs.\nBEGIN;\nSET LOCAL search_path=pg_catalog,public;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/own-stock-procurement-permission.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "3f5a1468760dbf00e44f18f7f99d241076dd8dac69e4ff603985684d3a3567fd",
+      "bytes": 1518,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 0,
+      "header": "-- MANUAL DATABASE MIGRATION REQUIRED. Add catalog metadata only; no grants.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nLOCK TABLE public.permissions IN SHARE ROW EXCLUSIVE MODE;\nDO $sequence$ DECLARE sequence_name text; last_used bigint; maximum_id bigint; BEGIN\n  sequence_name := pg_get_serial_sequence('public.permissions','id');",
       "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
     },
     {

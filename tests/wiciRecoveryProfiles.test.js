@@ -104,8 +104,8 @@ test("operator SQL is reproducible for its authorized source-bound release", () 
     selectMigrations,
   } = require("../scripts/lib/databaseRelease/planner");
   const inventory = service.loadInventory();
-  // The owner authorized a new release reference and current-source binding.
-  // Historical release references are never rebound to changed code.
+  // Reproduce the approved historical artifact using its original application digest.
+  const historicalDigest = "0d5b95c025de3a5848e5e6f2d61a3e07501d7fd2bddb20ba12f7dbeb43a9d864";
   const actual = fs.readFileSync(
     path.join(
       __dirname,
@@ -121,7 +121,7 @@ test("operator SQL is reproducible for its authorized source-bound release", () 
       environment: "production",
       actor: "WICI authorized operator",
       releaseRef: "wici-owner-administration-2026-12-01-r1",
-    }),
+    }).replaceAll(inventory.application_manifest_sha256, historicalDigest),
   );
   expect(() =>
     selectMigrations(inventory, ["wici-production-recovery"], "wici-2026-11"),

@@ -1,5 +1,6 @@
 const {stockItemSql,effectiveRequestStatusSql}=require('../../services/requestFulfillmentSql');
 
+const { canUpdateOwnStockRequest, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
 const pool = require('../../config/db');
 const createHttpError = require('../../utils/httpError');
 const { ensureRequestedItemFinancialsTable } = require('../../utils/ensureRequestedItemFinancialsTable');
@@ -58,7 +59,7 @@ const checkWorkspaceAccess = async (requestId, user) => {
   }
 
   const { rows } = await pool.query(
-    `SELECT r.*, ${effectiveRequestStatusSql('r')} AS status,r.status AS stored_status,
+    `SELECT r.*, ${pendingApprovalSql('r')} AS has_pending_approvals, ${effectiveRequestStatusSql('r')} AS status,r.status AS stored_status,
             d.name AS department_name,
             s.name AS section_name,
             COALESCE(r.temporary_requester_name, requester.name) AS requester_name,
@@ -488,11 +489,14 @@ const buildAvailableActions = (user, request, approvals, items) => {
     actions.add('decide_procurement_overage');
   }
 
-  if (isProcurement) {
+  if (isProcurement || canUpdateOwnStockRequest(user, request)) {
     actions.add('register_procurement_entry');
+    actions.add('mark_item_unable_to_procure');
+  }
+
+  if (isProcurement) {
     actions.add('generate_rfq');
     actions.add('create_po');
-    actions.add('mark_item_unable_to_procure');
   }
 
   const finalizedStatuses = new Set(['purchased', 'completed', 'not_procured', 'canceled']);

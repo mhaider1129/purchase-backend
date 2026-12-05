@@ -21,3 +21,18 @@ test('rejected workspace shows stopped status, keeps history actions and offers 
   expect(actions).not.toContain('register_procurement_entry');
   expect(actions).not.toContain('scm_reject_request');
 });
+
+test('opted-in warehouse keeper gets item actions on their approved stock request', () => {
+  const permission = 'procurement.update-own-stock-requests';
+  const keeper = { id: 7, institute_id: 1, role: 'warehouse_keeper', hasPermission: code => code === permission };
+  const request = { requester_id: 7, institute_id: 1, request_type: 'Stock', status: 'Approved', has_pending_approvals: false };
+  const actions = buildAvailableActions(keeper, request, [], [{ procurement_status: 'completed' }]);
+
+  expect(actions).toEqual(expect.arrayContaining(['register_procurement_entry', 'mark_item_unable_to_procure']));
+  for (const action of ['approve_request', 'assign_procurement', 'generate_rfq', 'create_po', 'mark_request_completed', 'decide_procurement_overage']) {
+    expect(actions).not.toContain(action);
+  }
+  expect(buildAvailableActions(keeper, { ...request, requester_id: 9 }, [], [])).not.toContain('register_procurement_entry');
+  expect(buildAvailableActions(keeper, { ...request, has_pending_approvals: true }, [], [])).not.toContain('register_procurement_entry');
+  expect(buildAvailableActions({ ...keeper, hasPermission: () => false }, request, [], [])).not.toContain('register_procurement_entry');
+});

@@ -1,6 +1,7 @@
 const {stockItemSql}=require('../../services/requestFulfillmentSql');
 const { insertRequestedItem } = require('../../services/requestedItemWriteService');
 const { assertReadyForCommand } = require('../../services/procurementIdentityPolicyService');
+const { ownsStockRequest, canUpdateOwnStockRequest, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
 const pool = require('../../config/db');
 const createHttpError = require('../../utils/httpError');
 const { ensureRequestedItemFinancialsTable } = require('../../utils/ensureRequestedItemFinancialsTable');
@@ -200,7 +201,9 @@ const addProcurementItemEvent = async (req, res, next) => {
     await ensureRequestedItemFinancialsTable(client);
 
     const requestRes = await client.query(
-      `SELECT id, status, assigned_to, request_type FROM requests WHERE id = $1 FOR UPDATE`,
+      `SELECT r.id, r.status, r.assigned_to, r.request_type, r.requester_id, r.institute_id,
+              ${pendingApprovalSql('r')} AS has_pending_approvals
+       FROM requests r WHERE r.id = $1 FOR UPDATE`,
       [requestId]
     );
 
@@ -223,9 +226,10 @@ const addProcurementItemEvent = async (req, res, next) => {
       return next(createHttpError(404, 'Requested item not found for this request'));
     }
 
-    if (!hasProcurementEventAccess(req, requestRow, item)) {
+    const hasStandardAccess = hasProcurementEventAccess(req, requestRow, item);
+    if (!hasStandardAccess && !canUpdateOwnStockRequest(req.user, requestRow)) {
       await client.query('ROLLBACK');
-      return next(createHttpError(403, 'You must be assigned to this request or have SCM/Admin/Procurement Supervisor access'));
+      return next(createHttpError(403, 'You do not have permission to register procurement for this request'));
     }
 
     if (item.is_available_in_stock) {
@@ -236,6 +240,11 @@ const addProcurementItemEvent = async (req, res, next) => {
     if (String(item.approval_status || 'Approved').trim().toLowerCase() === 'rejected') {
       await client.query('ROLLBACK');
       return next(createHttpError(400, 'Cannot register procurement for a rejected item'));
+    }
+
+    if (!hasStandardAccess && !['', 'approved'].includes(String(item.approval_status ?? '').trim().toLowerCase())) {
+      await client.query('ROLLBACK');
+      return next(createHttpError(409, 'Only approved items can be procured'));
     }
 
     await assertReadyForCommand(client, item, req.user, 'register_procurement', {supplier_id:supplierId});
@@ -491,7 +500,7 @@ const getProcurementItemEvents = async (req, res, next) => {
   try {
     const accessRes = await pool.query(
       `SELECT r.id AS request_id,
-              r.assigned_to,
+              r.assigned_to, r.request_type, r.requester_id, r.institute_id,
               COALESCE(ri.id, linked_ri.id) AS item_id,
               COALESCE(ri.assigned_to, linked_ri.assigned_to) AS item_assigned_to
        FROM requests r
@@ -508,7 +517,7 @@ const getProcurementItemEvents = async (req, res, next) => {
     }
 
     const accessRow = accessRes.rows[0];
-    if (!hasProcurementEventAccess(req, accessRow, { assigned_to: accessRow.item_assigned_to })) {
+    if (!hasProcurementEventAccess(req, accessRow, { assigned_to: accessRow.item_assigned_to }) && !ownsStockRequest(req.user, accessRow)) {
       return next(createHttpError(403, 'You do not have access to procurement events for this item'));
     }
 

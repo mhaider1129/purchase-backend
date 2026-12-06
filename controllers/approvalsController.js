@@ -1,3 +1,4 @@
+const { displayStatusSql } = require('../repositories/approvalRepository');
 const {
   applyRequestedItemEdits,
 } = require("../services/requestedItemWriteService");
@@ -1768,8 +1769,10 @@ const getApprovalDetailsForRequest = async (req, res, next) => {
     const result = await pool.query(
       `
       SELECT
+        a.id,
         a.approval_level,
-        a.status,
+        ${displayStatusSql('a')} AS status,
+        a.is_superseded,
         a.comments,
         a.approved_at,
         COALESCE(
@@ -1789,7 +1792,7 @@ const getApprovalDetailsForRequest = async (req, res, next) => {
       FROM approvals a
       LEFT JOIN users u ON a.approver_id = u.id
       WHERE a.request_id = $1
-      ORDER BY a.approval_level ASC
+      ORDER BY COALESCE(a.is_superseded, FALSE), a.approval_level ASC, a.id ASC
     `,
       [request_id],
     );

@@ -1,3 +1,4 @@
+const { displayStatusSql } = require('../../repositories/approvalRepository');
 const {stockItemSql,effectiveRequestStatusSql}=require('../../services/requestFulfillmentSql');
 
 const { canUpdateOwnStockRequest, ownStockProcurementBlock, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
@@ -81,8 +82,9 @@ const checkWorkspaceAccess = async (requestId, user) => {
 };
 
 const buildRequestSummary = (request, approvals, items, completion = {}) => {
-  const activeApproval = approvals.find((approval) => approval.is_active && normalize(approval.status) === 'pending');
-  const pendingApprovals = approvals.filter((approval) => normalize(approval.status) === 'pending');
+  const currentApprovals = approvals.filter(approval => !approval.is_superseded);
+  const activeApproval = currentApprovals.find((approval) => approval.is_active && normalize(approval.status) === 'pending');
+  const pendingApprovals = currentApprovals.filter((approval) => normalize(approval.status) === 'pending');
   const eligibleItems = items.filter(item => normalize(item.approval_status) !== 'rejected' && !['canceled','cancelled'].includes(normalize(item.procurement_status)));
   const remainingTotal = eligibleItems.reduce((sum, item) => sum + Number(item.remaining_quantity || 0), 0);
   const procurementStatus = normalize(request.status) === 'fully procured' ? 'Fully Procured' : eligibleItems.some((item) => Number(item.purchased_quantity || 0) > 0) ? 'partially_procured' : request.status;
@@ -127,7 +129,7 @@ const buildRequestSummary = (request, approvals, items, completion = {}) => {
     request_type: request.request_type,
     request_status: request.status,
     status: request.status,
-    approval_status: normalize(request.status) === 'rejected' ? 'Rejected' : ['completed','received','available in stock'].includes(normalize(request.status)) ? 'Completed' : pendingApprovals.length > 0 ? 'Pending' : approvals.some((approval) => normalize(approval.status) === 'rejected') ? 'Rejected' : 'Approved',
+    approval_status: normalize(request.status) === 'rejected' ? 'Rejected' : ['completed','received','available in stock'].includes(normalize(request.status)) ? 'Completed' : pendingApprovals.length > 0 ? 'Pending' : currentApprovals.some((approval) => normalize(approval.status) === 'rejected') ? 'Rejected' : 'Approved',
     procurement_status: normalize(request.status) === 'closed' ? 'Procurement closed' : completion.final_disposition_closure?.can_close ? 'Final decisions recorded' : normalize(request.status) === 'rejected' ? 'Rejected' : ['completed','received','available in stock'].includes(normalize(request.status)) ? 'completed' : procurementStatus,
     department_id: request.department_id,
     department_name: request.department_name,
@@ -157,7 +159,7 @@ const getApprovals = async (requestId) => safeQuery(
           a.approver_id,
           u.name AS approver_name,
           u.role AS approver_role,
-          a.status,
+          ${displayStatusSql('a')} AS status,
           a.is_active,
           a.is_superseded,
           a.approved_at,
@@ -166,7 +168,7 @@ const getApprovals = async (requestId) => safeQuery(
    FROM approvals a
    LEFT JOIN users u ON u.id = a.approver_id
    WHERE a.request_id = $1
-   ORDER BY a.approval_level ASC, a.id ASC`,
+   ORDER BY COALESCE(a.is_superseded, FALSE), a.approval_level ASC, a.id ASC`,
   [requestId],
 );
 
@@ -472,7 +474,7 @@ const buildAvailableActions = (user, request, approvals, items) => {
   const assignedToUser = Number(request.assigned_to) === Number(user.id) || items.some((item) => Number(item.assigned_to) === Number(user.id));
   const isPrivileged = hasPermission(user, 'requests.manage') || PRIVILEGED_ROLES.has(role);
   const isProcurement = isPrivileged || PROCUREMENT_ROLES.has(role) || assignedToUser;
-  const activeApproval = approvals.some((approval) => approval.is_active && Number(approval.approver_id) === Number(user.id) && normalize(approval.status) === 'pending');
+  const activeApproval = approvals.some((approval) => !approval.is_superseded && approval.is_active && Number(approval.approver_id) === Number(user.id) && normalize(approval.status) === 'pending');
 
   if (activeApproval || hasPermission(user, 'approvals.manage') || APPROVER_ROLES.has(role)) {
     actions.add('approve_request');

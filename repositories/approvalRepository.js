@@ -1,4 +1,7 @@
 const CURRENT_FILTER = 'COALESCE(is_superseded,FALSE)=FALSE';
+const unresolvedStatusSql = (alias = '') => `LOWER(TRIM(${alias ? `${alias}.` : ''}status)) IN ('pending','on hold','hold','on_hold')`;
+const displayStatusSql = alias => `CASE WHEN ${alias}.is_superseded AND ${unresolvedStatusSql(alias)}
+  THEN 'Superseded' ELSE ${alias}.status END`;
 
 function scopeClause(alias = '') {
   const prefix = alias ? `${alias}.` : '';
@@ -82,6 +85,6 @@ async function getLevelDecisionSummary(client, scope, level) {
 }
 
 module.exports = {
-  CURRENT_FILTER, lockRequest, findApproval, lockWorkflow, getCurrentLevel, getNextLevel,
+  CURRENT_FILTER, unresolvedStatusSql, displayStatusSql, lockRequest, findApproval, lockWorkflow, getCurrentLevel, getNextLevel,
   activateLevel, deactivatePendingLevel, getLevelDecisionSummary,
 };

@@ -221,9 +221,10 @@ describe("Phase 2 foundation corrections", () => {
       "utf8",
     );
     const historyQuery = source.match(
-      /FROM approvals a[\s\S]*?WHERE a\.request_id = \$1[\s\S]*?ORDER BY a\.approval_level ASC/,
+      /FROM approvals a[\s\S]*?WHERE a\.request_id = \$1[\s\S]*?ORDER BY COALESCE\(a\.is_superseded, FALSE\), a\.approval_level ASC/,
     );
-    expect(historyQuery?.[0]).not.toContain("is_superseded");
+    expect(historyQuery?.[0]).toBeDefined();
+    expect(historyQuery[0].split("ORDER BY")[0]).not.toContain("is_superseded");
   });
   test("missing warehouse scope fails closed for approvals", async () => {
     const actor = { id: 9, institute_id: 1, department_id: 2, section_id: 3 };

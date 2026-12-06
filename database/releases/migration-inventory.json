@@ -54,7 +54,7 @@
     },
     {
       "path": "controllers/approvalsController.js",
-      "sha256": "acb0b9c0d990c79da71b9a98ffcee0aa7ed752daaed00624c22551a93fca009f"
+      "sha256": "0f890ba435fb17b15f45d60e64faf0a42fb5fb512d529690b9900b1d85c73e41"
     },
     {
       "path": "controllers/attachmentsController.js",
@@ -250,7 +250,7 @@
     },
     {
       "path": "controllers/requests/requestWorkspaceController.js",
-      "sha256": "43ee233644e65b22693b39c429bc42fd729f3ee4e0d6ca7e4b2f1b47dd67d281"
+      "sha256": "6838e6f5fa64684eba2de3cb67f1f2361302e39bf22a018c9236553d2fa77bae"
     },
     {
       "path": "controllers/requests/saveRequestAttachments.js",
@@ -578,7 +578,7 @@
     },
     {
       "path": "repositories/approvalRepository.js",
-      "sha256": "2a9a80dff8eb463041002b4e62911de0814403df133bf20072de996e776acbfa"
+      "sha256": "bc4548e537c74a7cd582b09eb5b60fc648e39dbda900cedb2561c7309bafd3c2"
     },
     {
       "path": "repositories/connectedP2PRepository.js",
@@ -970,7 +970,7 @@
     },
     {
       "path": "services/approvalEngine.js",
-      "sha256": "e25b7ed0cea629d32571155dcc3d6c378831ebba209cf672a19ebd31e2b1c3ef"
+      "sha256": "19b047f9171e6888ef4cb0bb4bbd1f1c7a04c7943614061d42ff1980fc5e5fc4"
     },
     {
       "path": "services/approvalPolicyEngine.js",
@@ -1446,7 +1446,7 @@
     },
     {
       "path": "services/requestReclassificationService.js",
-      "sha256": "21af51e836c780ed424a69d7c7be1587bbe10e1abff4844a3ed9c70d92253298"
+      "sha256": "70ebdba02c10948dd12ad7357fe69d204e75a5ec77d00ef6ba314488fae5c511"
     },
     {
       "path": "services/requestedItemWriteService.js",
@@ -1849,7 +1849,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "1c6d97f2098659f1431c437362edfc7f1d9eaaa37697dbe4b28e6984893c8b89",
+  "application_manifest_sha256": "c67f5fbe5439065fa3456790ff9c8d35c1dbc3682bec1b09d903285918456343",
   "highest_manual_number": 73,
   "artifacts": [
     {

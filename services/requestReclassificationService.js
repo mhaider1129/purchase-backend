@@ -41,6 +41,54 @@ async function resolveRouteApprover(client, step, request) {
   return user.rows[0]?.id;
 }
 
+// A prior decision can satisfy one replacement step with the same approver,
+// configured approval role and warehouse scope, even if its level moved.
+function matchApprovedSteps(approvals, previousSteps, nextSteps) {
+  const normalize = value => String(value ?? '').trim().toLowerCase();
+  const previous = new Map(previousSteps.map(step => [`${step.level}:${step.approverId}`, step]));
+  const identity = step => JSON.stringify([Number(step.approverId), normalize(step.role), Number(step.warehouseId || 0)]);
+  const available = new Map();
+  const matches = new Map();
+
+  for (const row of [...approvals].sort((a, b) => a.approval_level - b.approval_level || a.id - b.id)) {
+    if (normalize(row.status) !== 'approved') continue;
+    const step = previous.get(`${row.approval_level}:${row.approver_id}`);
+    if (!step) continue;
+    const key = identity(step);
+    if (!available.has(key)) available.set(key, []);
+    available.get(key).push(row);
+  }
+
+  for (const step of nextSteps) {
+    const prior = available.get(identity(step))?.shift();
+    if (prior) matches.set(`${step.level}:${step.approverId}`, prior);
+  }
+  return matches;
+}
+
+async function currentApprovedSteps(client, request, approvals) {
+  const snapshot = request.approval_route_snapshot;
+  const snapshotId = request.approval_route_snapshot_id ?? null;
+  const decisions = approvals.filter(row => row.status === 'Approved' && (row.route_snapshot_id ?? null) === snapshotId);
+  if (!decisions.length) return { decisions, steps: [] };
+  if (Array.isArray(snapshot?.steps)) return { decisions, steps: snapshot.steps };
+  if (snapshotId) return { decisions, steps: [] };
+
+  // Legacy requests have no snapshot. Require the old rule to agree with the
+  // recorded level and approver before treating the decision as equivalent.
+  const domain = await resolveRouteDomain({ client, departmentId: request.department_id,
+    explicitDomain: request.request_domain, requestType: request.request_type });
+  const rules = await fetchApprovalRoutes({ client, requestType: request.request_type,
+    departmentType: domain, amount: request.estimated_cost || 0 });
+  const steps = [];
+  for (const rule of rules) {
+    if (!decisions.some(row => Number(row.approval_level) === Number(rule.approval_level))) continue;
+    const approverId = await resolveRouteApprover(client, rule, request);
+    if (approverId) steps.push({ level: rule.approval_level, approverId, role: rule.role, warehouseId: rule.warehouse_id });
+  }
+  return { decisions, steps };
+}
+
 function translateReclassificationError(error) {
   if (!RECLASSIFICATION_SCHEMA_ERRORS.has(error?.code)) return error;
   const schemaError = failure(
@@ -76,22 +124,32 @@ async function reclassifyRequest(command, suppliedClient = null) {
       classification: domain, departmentId: before.department_id, sectionId: before.section_id, instituteId: before.institute_id,
       cost: before.estimated_cost, requesterId: before.requester_id, approvalRouteVersion });
     const reset = await lifecycle.resetForReclassification({ requestId, actor, expectedStatus: before.status }, client);
-    await approvalEngine.supersedeWorkflow({ requestId, actor, reason, replacementSnapshotId: snapshot.snapshotId }, client);
+    const { approvals } = await approvalEngine.supersedeWorkflow({ requestId, actor, reason, replacementSnapshotId: snapshot.snapshotId }, client);
     await client.query('UPDATE requests SET request_type=$1,request_domain=$2,updated_at=NOW() WHERE id=$3', [targetRequestType, domain, requestId]);
-    const created = await approvalEngine.createSteps({ requestId, routeSnapshot: snapshot, actor, correlationId }, client);
+    const previous = await currentApprovedSteps(client, before, approvals);
+    const priorApprovals = matchApprovedSteps(previous.decisions, previous.steps, snapshot.steps);
+    const created = await approvalEngine.createSteps({ requestId, routeSnapshot: snapshot, actor, correlationId, priorApprovals }, client);
+    let status = reset.after;
+    if (priorApprovals.size === snapshot.steps.length && created.carried?.length === snapshot.steps.length) {
+      const command = { requestId, actor, permission: 'requests.reclassify', correlationId, reason };
+      const pending = await lifecycle.transition({ ...command, toStatus: 'Pending', expectedStatus: status }, client);
+      const approved = await lifecycle.transition({ ...command, toStatus: 'Approved', expectedStatus: pending.after,
+        metadata: { routeSnapshotId: snapshot.snapshotId, carriedApprovals: created.carried } }, client);
+      status = approved.after;
+    }
     await auditService.writeAuditEvent({ entityType: 'request', entityId: requestId, action: 'request.reclassified', actorUserId: actor.id,
       instituteId: before.institute_id, requestId, correlationId,
       beforeData: { requestType: before.request_type, requestDomain: before.request_domain, status: before.status, routeSnapshotId: before.approval_route_snapshot_id },
-      afterData: { requestType: targetRequestType, requestDomain: domain, status: reset.after, routeSnapshotId: snapshot.snapshotId }, reason,
-      metadata: { previousRouteVersion: before.approval_route_snapshot?.version || null, newRouteVersion: snapshot.version }, client });
+      afterData: { requestType: targetRequestType, requestDomain: domain, status, routeSnapshotId: snapshot.snapshotId }, reason,
+      metadata: { previousRouteVersion: before.approval_route_snapshot?.version || null, newRouteVersion: snapshot.version, carriedApprovals: created.carried || [] }, client });
     await outbox.enqueueNotification(client, { type: 'request.reclassified', entityType: 'request', entityId: requestId,
       userId: before.requester_id, correlationId, idempotencyKey: `request:${requestId}:reclassified:${snapshot.snapshotId}`,
       payload: { previousRequestType: before.request_type, requestType: targetRequestType, requestDomain: domain, reason } });
-    return { request_id: requestId, request_type: targetRequestType, request_domain: domain, status: reset.after,
+    return { request_id: requestId, request_type: targetRequestType, request_domain: domain, status,
       route_snapshot_id: created.routeSnapshotId, correlation_id: correlationId };
   }, { client: suppliedClient }).catch(error => {
     throw translateReclassificationError(error);
   });
 }
 
-module.exports = { REQUEST_TYPES, reclassifyRequest, resolveRouteApprover, translateReclassificationError };
+module.exports = { REQUEST_TYPES, matchApprovedSteps, reclassifyRequest, resolveRouteApprover, translateReclassificationError };

@@ -43,6 +43,16 @@ router.get('/foundation/legacy/coverage', foundation.requirePermission('item-mas
 router.get('/foundation/legacy/unmapped', foundation.requirePermission('item-master.legacy-maintain'), foundation.unmappedLegacy);
 router.post('/foundation/legacy/mappings', foundation.requirePermission('item-master.legacy-maintain'), foundation.mapLegacy);
 
+const stockRequestCatalog = require('../services/stockRequestCatalogService');
+router.get('/stock-catalog', foundation.requirePermission('item-master.view'), async (req, res, next) => {
+  try { res.json(await stockRequestCatalog.list(req.user, req.query)); }
+  catch (error) { next(error); }
+});
+router.put('/stock-catalog/:id', foundation.requirePermission('item-master.legacy-maintain'), async (req, res, next) => {
+  try { res.json(await stockRequestCatalog.update(req.user, req.params.id, req.body)); }
+  catch (error) { next(error); }
+});
+
 router.get('/', listItems);
 router.get('/:id', getItemById);
 router.post('/', createItem);

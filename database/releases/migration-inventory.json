@@ -750,7 +750,7 @@
     },
     {
       "path": "routes/itemMaster.js",
-      "sha256": "f898a47a02346d6b837d3a5f9842180daa32e429697f154a1362f12a1e055d5f"
+      "sha256": "fbe320af44962bcd178a1cb8372d2704d54d3061fb4cd1146a4c7447d6c33d95"
     },
     {
       "path": "routes/itemRecalls.js",
@@ -1517,6 +1517,10 @@
       "sha256": "6798de6bbdf737e9eea587346faf82c0ea69da4ac1c56480e5f1e99a6b9ffe79"
     },
     {
+      "path": "services/stockRequestCatalogService.js",
+      "sha256": "9ceaaaab7bb5712e71e7622f954978e999c62ec7e7e9a5eca744acdd78e2f254"
+    },
+    {
       "path": "services/supplierAuthorizationService.js",
       "sha256": "12c2165e2c96def311541cd020dbf0a7d7366a1ffa2354ad76489f58cc1800be"
     },
@@ -1849,7 +1853,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "c67f5fbe5439065fa3456790ff9c8d35c1dbc3682bec1b09d903285918456343",
+  "application_manifest_sha256": "5a7b317834ba5dc92d6630c3fa4921b9d81ccb9c36d7f353195e9bf9051decb9",
   "highest_manual_number": 73,
   "artifacts": [
     {

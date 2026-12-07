@@ -7,6 +7,7 @@ const delegation = require("../repositories/permissionDelegationRepository");
 const { createService } = require("../services/ownerAdministrationService");
 const catalog = [
   "requests.view-all",
+  "item-master.legacy-maintain",
   "warehouse.manage-supply",
   "finance.verify",
   "permissions.manage",
@@ -146,7 +147,6 @@ test.each([{ proof: false }, { state: null }])(
   },
 );
 test.each([
-  [1, "SELF_EDIT_PROHIBITED"],
   [3, "OWNER_ACCOUNT_PROTECTED"],
   [4, "INACTIVE_TARGET"],
   [5, "PROTECTED_ADMINISTRATOR"],
@@ -158,6 +158,37 @@ test.each([
   await expect(f.service.update(1, target, body(v))).rejects.toMatchObject({
     code,
   });
+});
+test("owners may manage reviewed self grants with confirmation and cannot change authority", async () => {
+  const f = fixture();
+  const view = await f.service.get(1, 1);
+  expect(view).toMatchObject({
+    can_edit: true,
+    self_edit: true,
+    editable_permissions: ["requests.view-all", "item-master.legacy-maintain"],
+  });
+  const desired = [...view.direct_permissions, "item-master.legacy-maintain"];
+  await expect(f.service.update(1, 1, body(view, { direct_permissions: desired })))
+    .rejects.toMatchObject({ code: "CRITICAL_ACCESS_CONFIRMATION_REQUIRED" });
+
+  for (const direct_permissions of [
+    [...desired, "finance.verify"],
+    [...desired, "warehouse.manage-supply"],
+    desired.filter(code => code !== "permissions.owner-administer"),
+    desired.filter(code => code !== "permissions.manage"),
+  ]) {
+    await expect(f.service.update(1, 1, body(view, {
+      direct_permissions, critical_confirmation: view.critical_confirmation,
+    }))).rejects.toMatchObject({ code: "GRANT_OUTSIDE_DELEGATION" });
+  }
+
+  const after = await f.service.update(1, 1, body(view, {
+    direct_permissions: desired, critical_confirmation: view.critical_confirmation,
+  }));
+  expect(after.direct_permissions).toContain("item-master.legacy-maintain");
+  expect(f.audit).toHaveBeenCalledWith(expect.objectContaining({
+    actorUserId: 1, entityId: 1, metadata: expect.objectContaining({ selfEdit: true }),
+  }));
 });
 test("foreign and complex-scoped targets fail closed", async () => {
   const f = fixture({ complex: true });

@@ -1246,7 +1246,7 @@
     },
     {
       "path": "services/permissionAdministrationService.js",
-      "sha256": "9b88143164c780dde5c5676ef3d569d7505125a26ce1252ea987c4614d27f25e"
+      "sha256": "579212f81df7b0ed70c3c50f254196c792c8cfdd90bd4b93c31668a1cdddcd7e"
     },
     {
       "path": "services/permissionDelegationService.js",
@@ -1518,7 +1518,7 @@
     },
     {
       "path": "services/stockRequestCatalogService.js",
-      "sha256": "9ceaaaab7bb5712e71e7622f954978e999c62ec7e7e9a5eca744acdd78e2f254"
+      "sha256": "43014d4fd93211af1bbae0bf7469626bd3f5299a9fccc4629da522b899c81359"
     },
     {
       "path": "services/supplierAuthorizationService.js",
@@ -1853,7 +1853,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "5a7b317834ba5dc92d6630c3fa4921b9d81ccb9c36d7f353195e9bf9051decb9",
+  "application_manifest_sha256": "5305245b50789ddc5489f3943d7dc81e935cb077e966f9cd3eaac972cb7678a6",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -2992,6 +2992,17 @@
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 0,
       "header": "-- MANUAL STABLE ROLE IDENTITY REGISTRATION. No permission or role assignment.\n-- Review actual role ID/name and duplicate-name diagnostics first. Never infer IDs.\nBEGIN;\nSET LOCAL search_path=pg_catalog,public;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/legacy-item-master-permission.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "1cf858eb8f65e3d7e60caf03161ab6d030680de03881034a752f7bb7024a13b1",
+      "bytes": 1466,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 0,
+      "header": "-- MANUAL DATABASE MIGRATION REQUIRED. Add catalog metadata only; no grants.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nLOCK TABLE public.permissions IN SHARE ROW EXCLUSIVE MODE;\nDO $sequence$ DECLARE sequence_name text; last_used bigint; maximum_id bigint; BEGIN\n  sequence_name := pg_get_serial_sequence('public.permissions','id');",
       "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
     },
     {

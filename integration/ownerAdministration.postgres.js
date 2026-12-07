@@ -136,18 +136,37 @@ async function run(client, url) {
       });
       assert(after.permissions.includes("finance.verify"));
     });
-    await test("owner self, other owner, foreign targets and owner capability are protected", async () => {
-      for (const id of [owner, otherOwner]) {
-        const v = await service.get(owner, id);
-        assert.equal(v.can_edit, false);
-        await assert.rejects(
-          () => service.update(owner, id, body(v, [])),
-          (e) =>
-            ["SELF_EDIT_PROHIBITED", "OWNER_ACCOUNT_PROTECTED"].includes(
-              e.code,
-            ),
-        );
-      }
+    await test("owner can edit reviewed self grants while owner authority stays protected", async () => {
+      await client.query(fs.readFileSync(path.join(
+        __dirname, "../sql/operator-configuration/legacy-item-master-permission.sql",
+      ), "utf8"));
+      let v = await service.get(owner, owner);
+      assert.equal(v.can_edit, true);
+      assert.equal(v.self_edit, true);
+      const grants = [...v.direct_permissions, "item-master.legacy-maintain"];
+      await assert.rejects(
+        () => service.update(owner, owner, body(v, grants)),
+        e => e.code === "CRITICAL_ACCESS_CONFIRMATION_REQUIRED",
+      );
+      v = await service.update(owner, owner, {
+        ...body(v, grants), critical_confirmation: v.critical_confirmation,
+      });
+      assert(v.direct_permissions.includes("item-master.legacy-maintain"));
+      await assert.rejects(
+        () => service.update(owner, owner, {
+          ...body(v, v.direct_permissions.filter(code => code !== "permissions.owner-administer")),
+          critical_confirmation: v.critical_confirmation,
+        }),
+        e => e.code === "GRANT_OUTSIDE_DELEGATION",
+      );
+    });
+    await test("other owners, foreign targets and owner capability are protected", async () => {
+      const other = await service.get(owner, otherOwner);
+      assert.equal(other.can_edit, false);
+      await assert.rejects(
+        () => service.update(owner, otherOwner, body(other, [])),
+        e => e.code === "OWNER_ACCOUNT_PROTECTED",
+      );
       await assert.rejects(
         () => service.get(owner, foreign),
         (e) => e.code === "USER_NOT_FOUND",

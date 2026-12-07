@@ -16,10 +16,10 @@ function institute(actor) {
   return id;
 }
 
-function canEdit(actor, item) {
-  return userHasPermission(actor, 'item-master.legacy-maintain') &&
-    item.identity_source !== 'normalized' &&
-    (item.institute_id !== null || String(actor.role).trim().toLowerCase() === 'admin');
+function editRestriction(actor, item) {
+  if (item.identity_source === 'normalized') return 'item_hierarchy';
+  if (!userHasPermission(actor, 'item-master.legacy-maintain')) return 'permission_required';
+  return null;
 }
 
 async function list(actor, { q = '', page = '1' } = {}) {
@@ -37,7 +37,13 @@ async function list(actor, { q = '', page = '1' } = {}) {
      ORDER BY lower(name), id LIMIT $3 OFFSET $4`,
     [instituteId, q.trim(), limit + 1, (pageNumber - 1) * limit],
   );
-  return { items: rows.slice(0, limit).map(item => ({ ...item, can_edit: canEdit(actor, item) })), has_more: rows.length > limit };
+  return {
+    items: rows.slice(0, limit).map(item => {
+      const edit_restriction = editRestriction(actor, item);
+      return { ...item, can_edit: edit_restriction === null, edit_restriction };
+    }),
+    has_more: rows.length > limit,
+  };
 }
 
 async function update(actor, value, body) {
@@ -61,7 +67,9 @@ async function update(actor, value, body) {
       [instituteId, id],
     );
     if (!before) throw createHttpError(404, 'Stock item not found');
-    if (!canEdit(actor, before)) throw createHttpError(403, 'This stock catalog entry is maintained by Item Hierarchy or an administrator');
+    const restriction = editRestriction(actor, before);
+    if (restriction === 'item_hierarchy') throw createHttpError(403, 'Maintain this governed stock item in Item Hierarchy');
+    if (restriction) throw createHttpError(403, 'Permission required: item-master.legacy-maintain');
     if (before.version !== body.expected_version) {
       throw createHttpError(409, 'This stock item changed. Reload the catalog and review it again.');
     }
@@ -78,7 +86,8 @@ async function update(actor, value, body) {
     );
     await writeAuditEvent({
       client, entityType: 'stock_item', entityId: id, actorUserId: actor.id,
-      instituteId, action: 'stock_item.catalog_updated',
+      instituteId, metadata: { catalogScope: before.institute_id === null ? 'shared' : 'institute' },
+      action: 'stock_item.catalog_updated',
       beforeData: before, afterData: after,
     });
     return { ...after, can_edit: true };

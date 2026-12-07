@@ -224,12 +224,18 @@ function createService({
         Array.isArray(values) &&
         values.every((v) => String(v) === String(target.institute_id)),
     );
+    const selfEdit = ownerMode && actorId === targetId;
+    const selfEditable = ownerEditable.filter(code =>
+      !protectedCode(code) &&
+      (code === "item-master.legacy-maintain" || delegation?.grantablePermissions.includes(code)),
+    );
+    const editableOwnerCodes = selfEdit ? selfEditable : ownerEditable;
     const canEdit = !!(
       (ownerMode ? ownerAuthority : delegation) &&
-      actorId !== targetId &&
+      (selfEdit ? selfEditable.length > 0 : actorId !== targetId) &&
       target.is_active &&
       (ownerMode
-        ? !ownerTarget && String(target.role).trim().toLowerCase() !== "admin"
+        ? (selfEdit || !ownerTarget) && String(target.role).trim().toLowerCase() !== "admin"
         : !privileged) &&
       boundedScopes
     );
@@ -264,21 +270,22 @@ function createService({
       can_edit: canEdit,
       editable_permissions: canEdit
         ? ownerMode
-          ? ownerEditable
+          ? editableOwnerCodes
           : delegation.grantablePermissions
         : [],
       ...(ownerMode
         ? {
             administration_mode: "INSTITUTE_OWNER",
-            critical_permissions: ownerEditable.filter(protectedCode),
+            self_edit: selfEdit,
+            critical_permissions: selfEdit ? selfEditable : ownerEditable.filter(protectedCode),
             critical_confirmation: `CHANGE ACCESS FOR USER ${targetId}`,
           }
         : {}),
       read_only_reason: canEdit
         ? null
-        : actorId === targetId
+        : actorId === targetId && !ownerMode
           ? "SELF_EDIT_PROHIBITED"
-          : ownerMode && ownerTarget
+          : ownerMode && ownerTarget && !selfEdit
             ? "OWNER_ACCOUNT_PROTECTED"
             : (
                   ownerMode
@@ -386,7 +393,7 @@ function createService({
           );
         if (
           ownerMode &&
-          changes.some(protectedCode) &&
+          changes.some(code => view.critical_permissions.includes(code)) &&
           body.critical_confirmation !== view.critical_confirmation
         )
           throw fail(
@@ -428,7 +435,8 @@ function createService({
             contractVersion: 2,
             changedPermissions: changes,
             administrationMode: ownerMode ? "INSTITUTE_OWNER" : "DELEGATED",
-            criticalChange: changes.some(protectedCode),
+            criticalChange: changes.some(code => view.critical_permissions?.includes(code) || protectedCode(code)),
+            selfEdit: actor.id === target.id,
             policySha256: digest(activePolicy),
           },
         });

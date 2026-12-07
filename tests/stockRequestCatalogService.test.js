@@ -30,7 +30,7 @@ test('lists the existing stock request IDs in scope and exposes editability', as
   pool.query.mockResolvedValue({ rows: [record, { ...record, id: 13, institute_id: null }] });
   const result = await list(actor, { q: 'box', page: '2' });
   expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('institute_id = $1 OR institute_id IS NULL'), [2, 'box', 51, 50]);
-  expect(result.items.map(item => [item.id, item.can_edit])).toEqual([[12, true], [13, false]]);
+  expect(result.items.map(item => [item.id, item.can_edit])).toEqual([[12, true], [13, true]]);
 });
 
 test('updates catalog metadata on the same stock item and audits before committing', async () => {
@@ -45,7 +45,7 @@ test('updates catalog metadata on the same stock item and audits before committi
 test.each([
   [null, actor, 404],
   [{ ...record, identity_source: 'normalized' }, actor, 403],
-  [{ ...record, institute_id: null }, actor, 403],
+  [{ ...record, institute_id: null }, { ...actor, permissions: ['item-master.view'] }, 403],
   [record, { ...actor, permissions: ['item-master.view'] }, 403],
   [{ ...record, version: 'new version' }, actor, 409],
 ])('rejects unavailable, governed, unauthorized or stale items %#', async (row, user, statusCode) => {
@@ -55,9 +55,9 @@ test.each([
   expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE public.stock_items'), expect.anything());
 });
 
-test('allows an administrator with catalog maintenance authority to edit shared legacy records', async () => {
+test('allows a legacy catalog maintainer to edit shared records without the admin role', async () => {
   fixture({ ...record, institute_id: null });
-  await expect(update({ ...actor, role: 'admin' }, '12', patch)).resolves.toMatchObject({ name: 'Renamed' });
+  await expect(update(actor, '12', patch)).resolves.toMatchObject({ name: 'Renamed' });
 });
 
 test('rejects inventory quantities and unit changes before connecting', async () => {

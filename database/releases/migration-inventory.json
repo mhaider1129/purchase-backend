@@ -218,7 +218,7 @@
     },
     {
       "path": "controllers/requests/fetchRequestsController.js",
-      "sha256": "a25b9542c90bcd603153d360261ecb19570589380dfcf7bdf3dc4cdbb207c7b2"
+      "sha256": "66d05525c2774ce06f27e81081e7698ffdd24767f11a29201c43ea9dbc7e8011"
     },
     {
       "path": "controllers/requests/generateRfxController.js",
@@ -1853,7 +1853,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "5305245b50789ddc5489f3943d7dc81e935cb077e966f9cd3eaac972cb7678a6",
+  "application_manifest_sha256": "72b8af125537dbaa7f64723fc8138bc9a07ea40fd71517b0fbd6256f38a09e66",
   "highest_manual_number": 73,
   "artifacts": [
     {

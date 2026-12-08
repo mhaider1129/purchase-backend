@@ -668,7 +668,7 @@ const getAllRequests = async (req, res, next) => {
   try {whereClauses=[reporting.scope(req.user,{},params).sql];}catch(e){return res.status(e.statusCode||500).json({message:e.message});}
   const activeUrgentSort = `CASE
     WHEN r.is_urgent = TRUE
-      AND COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'rejected', 'received', 'cancelled', 'available in stock', 'closed')
+      AND COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'fully procured', 'fully_procured', 'rejected', 'received', 'cancelled', 'canceled', 'available in stock', 'available_in_stock', 'in stock', 'in_stock', 'closed')
     THEN 1
     ELSE 0
   END DESC`;

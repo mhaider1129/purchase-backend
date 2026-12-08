@@ -46,6 +46,14 @@ describe('fetchRequestsController.getAllRequests filters', () => {
     expect(res.json).toHaveBeenCalledWith({ data: [], total: 0, page: 1, limit: 10 });
   });
 
+  it('excludes fully procured requests from urgent priority before pagination', async () => {
+    const req = { query: { page: '2' }, user: { id: 1, institute_id: 1, permissions: ['requests.view-all'] } };
+    await getAllRequests(req, buildRes());
+    const [sql, params] = pool.query.mock.calls[0];
+    expect(sql).toMatch(/ORDER BY CASE\s+WHEN r\.is_urgent = TRUE[\s\S]*NOT IN \('completed', 'fully procured', 'fully_procured'[\s\S]*END DESC, r\.created_at DESC\s+LIMIT/);
+    expect(params).toEqual([[1], 10, 10]);
+  });
+
   it('ignores unsupported domain values', async () => {
     const req = {
       query: { request_domain: 'financial' },

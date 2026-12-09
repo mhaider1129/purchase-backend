@@ -666,9 +666,10 @@ const getAllRequests = async (req, res, next) => {
   const params = [];
   let whereClauses;
   try {whereClauses=[reporting.scope(req.user,{},params).sql];}catch(e){return res.status(e.statusCode||500).json({message:e.message});}
+  const effectiveStatus = `LOWER(TRIM(${effectiveRequestStatusSql('r')}))`;
+  const activeUrgentStatus = status => `COALESCE(NULLIF(${status}, ''), 'pending') NOT IN ('completed', 'fully procured', 'fully_procured', 'rejected', 'received', 'cancelled', 'canceled', 'available in stock', 'available_in_stock', 'in stock', 'in_stock', 'closed')`;
   const activeUrgentSort = `CASE
-    WHEN r.is_urgent = TRUE
-      AND COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'fully procured', 'fully_procured', 'rejected', 'received', 'cancelled', 'canceled', 'available in stock', 'available_in_stock', 'in stock', 'in_stock', 'closed')
+    WHEN r.is_urgent = TRUE AND ${activeUrgentStatus(effectiveStatus)}
     THEN 1
     ELSE 0
   END DESC`;
@@ -925,20 +926,35 @@ const getAllRequests = async (req, res, next) => {
       [...params, safeLimit, offset],
     );
 
-    const totalCountRes = await pool.query(
-      `
-      SELECT COUNT(*)
+    const includeSummary = req.query.include_status_summary === 'true';
+    const countSource = `
       FROM requests r
+      JOIN departments d ON r.department_id = d.id
       LEFT JOIN users requester ON r.requester_id = requester.id
       LEFT JOIN users initiating_technician ON r.initiated_by_technician_id = initiating_technician.id
       ${whereSQL}
-      `,
+    `;
+    const counts = await pool.query(
+      includeSummary ? `
+        SELECT status, COUNT(*) AS count,
+          COUNT(*) FILTER (WHERE is_urgent AND ${activeUrgentStatus('status')}) AS urgent
+        FROM (SELECT ${effectiveStatus} AS status, r.is_urgent ${countSource}) filtered
+        GROUP BY status
+        ORDER BY status
+      ` : `SELECT COUNT(*) ${countSource}`,
       params,
     );
 
     return res.json({
       data: result.rows,
-      total: parseInt(totalCountRes.rows[0].count, 10),
+      total: counts.rows.reduce((total, row) => total + Number(row.count), 0),
+      ...(includeSummary && {
+        status_summary: counts.rows.map(row => ({
+          status: row.status,
+          count: Number(row.count),
+          urgent: Number(row.urgent),
+        })),
+      }),
       page: safePage,
       limit: safeLimit,
     });

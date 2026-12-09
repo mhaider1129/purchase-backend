@@ -54,6 +54,33 @@ describe('fetchRequestsController.getAllRequests filters', () => {
     expect(params).toEqual([[1], 10, 10]);
   });
 
+  it('returns counts by effective status for the full filtered result set', async () => {
+    pool.query.mockReset()
+      .mockResolvedValueOnce({ rows: [{ id: 12 }] })
+      .mockResolvedValueOnce({ rows: [
+        { status: 'approved', count: '9', urgent: '3' },
+        { status: 'rejected', count: '2', urgent: '0' },
+      ] });
+    const res = buildRes();
+    await getAllRequests({
+      query: { page: '2', department_id: '7', include_status_summary: 'true' },
+      user: { id: 1, institute_id: 1, permissions: ['requests.view-all'] },
+    }, res);
+
+    const [summarySql, summaryParams] = pool.query.mock.calls[1];
+    expect(summarySql).toContain('GROUP BY status');
+    expect(summarySql).toContain('r.department_id = $2');
+    expect(summarySql).not.toContain('OFFSET');
+    expect(summaryParams).toEqual([[1], '7']);
+    expect(res.json).toHaveBeenCalledWith({
+      data: [{ id: 12 }], total: 11, page: 2, limit: 10,
+      status_summary: [
+        { status: 'approved', count: 9, urgent: 3 },
+        { status: 'rejected', count: 2, urgent: 0 },
+      ],
+    });
+  });
+
   it('ignores unsupported domain values', async () => {
     const req = {
       query: { request_domain: 'financial' },

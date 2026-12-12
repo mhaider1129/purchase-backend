@@ -11,7 +11,7 @@ const actor = {
 const people = [
   { id: 1, name: "Submitting doctor", role: "Requester", department_id: 30 },
   { id: 2, name: "Nurse", role: "Requester" },
-  { id: 3, name: "Receiver", role: "WarehouseKeeper", warehouse_id: 8 },
+  { id: 3, name: "Receiver", role: "Requester", department_id: 9 },
   { id: 4, name: "HOD", role: "HOD", department_id: 9 },
   { id: 5, name: "CMO", role: "CMO" },
   { id: 6, name: "SCM", role: "SCM" },
@@ -28,10 +28,7 @@ function fixture({ users = people, setting = {}, available = true } = {}) {
               department_id: 9,
               department_name: "Operating theatres",
               nurse_id: 2,
-              warehouse_id: 8,
-              warehouse_name: "Surgical warehouse",
-              warehouse_active: true,
-              warehouse_institute_id: 7,
+              receiver_id: 3,
               row_version: 2,
               ...setting,
             },
@@ -87,36 +84,17 @@ test("an explicit current organizational department head takes precedence over g
   });
   expect((await service.resolve(actor, 9)).manager.id).toBe(10);
 });
-test("warehouse responsibility must be unique or explicitly configured in Management", async () => {
-  const users = [
-    ...people,
-    {
-      id: 20,
-      name: "Second receiver",
-      role: "WarehouseKeeper",
-      warehouse_id: 8,
-    },
-  ];
-  await expect(
-    fixture({ users }).service.resolve(actor, 9),
-  ).rejects.toMatchObject({ statusCode: 409 });
-  expect(
-    (
-      await fixture({ users, setting: { receiver_id: 20 } }).service.resolve(
-        actor,
-        9,
-      )
-    ).receiver.id,
-  ).toBe(20);
+test("department receiving does not depend on a warehouse assignment", async () => {
+  const { service } = fixture({ setting: { warehouse_id: null } });
+  const team = await service.resolve(actor, 9);
+  expect(team.receiver.id).toBe(3);
+  expect(team.warehouse).toBeUndefined();
 });
-test("an inactive or foreign warehouse never becomes a receiving assignment", async () => {
-  for (const setting of [
-    { warehouse_active: false },
-    { warehouse_institute_id: 99 },
-  ])
-    await expect(
-      fixture({ setting }).service.resolve(actor, 9),
-    ).rejects.toMatchObject({ statusCode: 409 });
+test.each([null, 99, 1])("rejects a missing or out-of-department receiver (%s)", async receiver_id => {
+  await expect(fixture({ setting: { receiver_id } }).service.resolve(actor, 9)).rejects.toMatchObject({
+    statusCode: 409,
+    message: expect.stringContaining("department receiver"),
+  });
 });
 test("the submitting surgeon cannot authorize their own request", async () => {
   const users = people

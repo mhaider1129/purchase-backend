@@ -68,4 +68,17 @@ describe('fetchRequestsController.getAssignedRequests', () => {
       }),
     );
   });
+
+  it('keeps only unfinished procurement work in the active assignment scope', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    await getAssignedRequests({
+      query: {},
+      user: { id: 7, institute_id: 1, hasPermission: () => false },
+    }, buildRes());
+    const [sql] = pool.query.mock.calls[0];
+    expect(sql).toContain('COALESCE(ri.assigned_to, r.assigned_to) = $1');
+    expect(sql).toContain("LOWER(TRIM(COALESCE(ri.approval_status, 'approved'))) <> 'rejected'");
+    expect(sql).toContain('BOOL_AND(COALESCE(line.finalized, FALSE)) IS TRUE');
+    expect(sql).toContain('AND NOT assigned_scope.finalized');
+  });
 });

@@ -1,7 +1,7 @@
 const {stockItemSql}=require('../../services/requestFulfillmentSql');
 const { insertRequestedItem } = require('../../services/requestedItemWriteService');
 const { assertReadyForCommand } = require('../../services/procurementIdentityPolicyService');
-const { ownsStockRequest, canUpdateOwnStockRequest, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
+const { ownsStockRequest, canUpdateOwnStockRequest, pendingApprovalSql, canRegisterBeforeFinalApproval, activePendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
 const pool = require('../../config/db');
 const createHttpError = require('../../utils/httpError');
 const { ensureRequestedItemFinancialsTable } = require('../../utils/ensureRequestedItemFinancialsTable');
@@ -133,6 +133,7 @@ const recalculateRequestProcurementStatus = async (client, requestId) => {
       `UPDATE requests
        SET status = 'Partially Procured', updated_at = CURRENT_TIMESTAMP
        WHERE id = $1
+         AND NOT ${pendingApprovalSql('requests')}
          AND COALESCE(NULLIF(LOWER(TRIM(status)), ''), 'pending') NOT IN ('completed', 'received', 'rejected', 'cancelled', 'canceled', 'closed')`,
       [requestId]
     );
@@ -146,6 +147,7 @@ const recalculateRequestProcurementStatus = async (client, requestId) => {
      SET status = CASE WHEN assigned_to IS NOT NULL THEN 'Assigned' ELSE status END,
          updated_at = CURRENT_TIMESTAMP
      WHERE id = $1
+       AND NOT ${pendingApprovalSql('requests')}
        AND COALESCE(NULLIF(LOWER(TRIM(status)), ''), 'pending') NOT IN ('completed', 'received', 'rejected', 'cancelled', 'canceled', 'closed')`,
     [requestId]
   );
@@ -202,9 +204,11 @@ const addProcurementItemEvent = async (req, res, next) => {
 
     const requestRes = await client.query(
       `SELECT r.id, r.status, r.assigned_to, r.request_type, r.requester_id, r.institute_id,
-              ${pendingApprovalSql('r')} AS has_pending_approvals
+              ${pendingApprovalSql('r')} AS has_pending_approvals,
+              ${activePendingApprovalSql('r')} AS has_active_pending_approval,
+              ${activePendingApprovalSql('r', '$2')} AS is_active_procurement_approver
        FROM requests r WHERE r.id = $1 FOR UPDATE`,
-      [requestId]
+      [requestId, userId]
     );
 
     if (requestRes.rowCount === 0) {
@@ -227,7 +231,8 @@ const addProcurementItemEvent = async (req, res, next) => {
     }
 
     const hasStandardAccess = hasProcurementEventAccess(req, requestRow, item);
-    if (!hasStandardAccess && !canUpdateOwnStockRequest(req.user, requestRow)) {
+    const canRegisterEarly = canRegisterBeforeFinalApproval(req.user, requestRow);
+    if (!hasStandardAccess && !canRegisterEarly && !canUpdateOwnStockRequest(req.user, requestRow)) {
       await client.query('ROLLBACK');
       return next(createHttpError(403, 'You do not have permission to register procurement for this request'));
     }
@@ -242,9 +247,10 @@ const addProcurementItemEvent = async (req, res, next) => {
       return next(createHttpError(400, 'Cannot register procurement for a rejected item'));
     }
 
-    if (!hasStandardAccess && !['', 'approved'].includes(String(item.approval_status ?? '').trim().toLowerCase())) {
+    const permittedItemStatuses = canRegisterEarly ? ['', 'approved', 'pending'] : ['', 'approved'];
+    if (!hasStandardAccess && !permittedItemStatuses.includes(String(item.approval_status ?? '').trim().toLowerCase())) {
       await client.query('ROLLBACK');
-      return next(createHttpError(409, 'Only approved items can be procured'));
+      return next(createHttpError(409, canRegisterEarly ? 'Only pending or approved items can be procured' : 'Only approved items can be procured'));
     }
 
     await assertReadyForCommand(client, item, req.user, 'register_procurement', {supplier_id:supplierId});
@@ -361,10 +367,12 @@ const addProcurementItemEvent = async (req, res, next) => {
     await client.query(
       `INSERT INTO request_logs (request_id, action, actor_id, comments)
        VALUES ($1, 'Procurement Entry Added', $2, $3)`,
-      [requestId, userId, `Added procurement entry of ${eventQuantity} for '${item.item_name}'. Purchased quantity ${previousPurchasedQuantity} → ${newPurchasedQuantity}; remaining ${remainingQuantity}.`]
+      [requestId, userId, `Added procurement entry${requestRow.has_pending_approvals ? ' before final approval' : ''} of ${eventQuantity} for '${item.item_name}'. Purchased quantity ${previousPurchasedQuantity} → ${newPurchasedQuantity}; remaining ${remainingQuantity}.`]
     );
 
-    const requestProcurementStatus = await recalculateRequestProcurementStatus(client, requestId);
+    const requestProcurementStatus = requestRow.has_pending_approvals
+      ? requestRow.status
+      : await recalculateRequestProcurementStatus(client, requestId);
 
     await client.query('COMMIT');
 
@@ -412,7 +420,11 @@ const decideProcurementOverage = async (req, res, next) => {
     await client.query('BEGIN');
     const parent=(await client.query('SELECT status FROM requests WHERE id=$1 FOR UPDATE',[requestId])).rows[0];
     if(!parent)throw createHttpError(404,'Request not found');
-    if(String(parent.status).trim().toLowerCase()==='closed')throw createHttpError(409,'This request is closed and procurement decisions are final');
+    const parentStatus = String(parent.status).trim().toLowerCase();
+    if (parentStatus === 'closed') throw createHttpError(409, 'This request is closed and procurement decisions are final');
+    if (decision === 'approved' && BLOCKED_REQUEST_STATUSES.has(parentStatus)) {
+      throw createHttpError(409, 'Cannot approve an over-quantity entry on a terminal request');
+    }
     const eventRes = await client.query(
       `SELECT pie.*, ri.item_name, ri.quantity, ri.purchased_quantity, ri.unit_cost AS current_unit_cost,
               ri.total_cost AS current_total_cost

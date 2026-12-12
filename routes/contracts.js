@@ -1,4 +1,6 @@
 const express = require('express');
+const path = require('path');
+const createHttpError = require('../utils/httpError');
 const upload = require('../middleware/upload');
 const { authenticateUser } = require('../middleware/authMiddleware');
 const {
@@ -84,6 +86,23 @@ router.get('/items/active', listActiveContractItems);
 router.get('/:contractId/evaluation-candidates', getEvaluationCandidates);
 router.get('/pending-approvals', authenticateUser, listPendingContractApprovals);
 router.get('/approval-stage-monitor', authenticateUser, listContractApprovalStageMonitor);
+router.get('/word-templates/v1/:type', authenticateUser, (req, res, next) => {
+  if (!req.user?.hasPermission?.('contracts.manage')) {
+    return next(createHttpError(403, 'Contract management permission is required'));
+  }
+  const { type } = req.params;
+  if (!['purchasing', 'leasing', 'sla'].includes(type)) {
+    return next(createHttpError(404, 'Word template not found'));
+  }
+  const directory = process.env.CONTRACT_WORD_TEMPLATES_DIR;
+  if (!directory || !path.isAbsolute(directory)) {
+    return next(createHttpError(503, 'Contract Word templates are not configured'));
+  }
+  res.set('Cache-Control', 'private, no-store');
+  return res.sendFile(`${type}.docx`, { root: path.join(directory, 'v1') }, err => {
+    if (err) next(err.status === 404 ? createHttpError(503, 'Contract Word template is unavailable') : err);
+  });
+});
 router.get('/:id', getContractById);
 router.post('/', createContract);
 router.patch('/:id', updateContract);

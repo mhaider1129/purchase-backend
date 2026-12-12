@@ -1,7 +1,7 @@
 const { displayStatusSql } = require('../../repositories/approvalRepository');
 const {stockItemSql,effectiveRequestStatusSql}=require('../../services/requestFulfillmentSql');
 
-const { canUpdateOwnStockRequest, ownStockProcurementBlock, pendingApprovalSql } = require('../../services/ownStockProcurementPolicy');
+const { canUpdateOwnStockRequest, ownStockProcurementBlock, pendingApprovalSql, canRegisterBeforeFinalApproval, isActivePendingApproval } = require('../../services/ownStockProcurementPolicy');
 const pool = require('../../config/db');
 const createHttpError = require('../../utils/httpError');
 const { ensureRequestedItemFinancialsTable } = require('../../utils/ensureRequestedItemFinancialsTable');
@@ -491,10 +491,15 @@ const buildAvailableActions = (user, request, approvals, items) => {
     actions.add('decide_procurement_overage');
   }
 
-  if (isProcurement || canUpdateOwnStockRequest(user, request)) {
-    actions.add('register_procurement_entry');
-    actions.add('mark_item_unable_to_procure');
-  }
+  const canUpdateProcurement = isProcurement || canUpdateOwnStockRequest(user, request);
+  const pendingApprovals = approvals.filter(isActivePendingApproval);
+  const canRegisterEarly = canRegisterBeforeFinalApproval(user, {
+    ...request,
+    has_active_pending_approval: pendingApprovals.length > 0,
+    is_active_procurement_approver: pendingApprovals.some(approval => Number(approval.approver_id) === Number(user.id)),
+  });
+  if (canUpdateProcurement || canRegisterEarly) actions.add('register_procurement_entry');
+  if (canUpdateProcurement) actions.add('mark_item_unable_to_procure');
 
   if (isProcurement) {
     actions.add('generate_rfq');

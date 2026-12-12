@@ -98,7 +98,7 @@
     },
     {
       "path": "controllers/contractsController.js",
-      "sha256": "35a9165774f6a726d1bc3b0948b3e691e3192d8ce4f9323909a3485a561c7e3f"
+      "sha256": "e7986df263717e6bd2add58e2b469641c27517835f256efb7cc6fafad81bdf77"
     },
     {
       "path": "controllers/custodyController.js",
@@ -218,7 +218,7 @@
     },
     {
       "path": "controllers/requests/fetchRequestsController.js",
-      "sha256": "e431c1c913e14d7b26c2ccf8767271f585fad86e3f8659c88b16a213bb178188"
+      "sha256": "7bdd64d4bcb1fbd642e6ccbd04a1b28e0e9b342e857b9f041b5e459686e6499d"
     },
     {
       "path": "controllers/requests/generateRfxController.js",
@@ -242,15 +242,15 @@
     },
     {
       "path": "controllers/requests/procurementHistoryController.js",
-      "sha256": "2d5290fa0e9bfc98097ed144bd1a75b5912fdc129c40702f94d0720a93a73945"
+      "sha256": "0c03bfad02abcedc611bcfe272cc2aecf26f0d07b9eb81d628ce5a3c30836d2c"
     },
     {
       "path": "controllers/requests/procurementItemEventsController.js",
-      "sha256": "03aadd4dbd1410ae6cde03c2e6ec86ea56023ea421fd97cd36256297e825d460"
+      "sha256": "eff658ac2246d140d073b6ba7ce797e0ecf7af0840ae79e8b3f12356422a0fdf"
     },
     {
       "path": "controllers/requests/requestWorkspaceController.js",
-      "sha256": "6838e6f5fa64684eba2de3cb67f1f2361302e39bf22a018c9236553d2fa77bae"
+      "sha256": "3e4bdfa1193bed102bb6ec23e2097b9e0a8a8199e08fd91239628f4ed307d466"
     },
     {
       "path": "controllers/requests/saveRequestAttachments.js",
@@ -702,7 +702,7 @@
     },
     {
       "path": "routes/contracts.js",
-      "sha256": "0dcc7a8acfcee972c05a0766d36c1ed7fc309ea351c08c7fc733e0036a6d17ae"
+      "sha256": "d042704ca7c992d5f2c0ef771721b667a298dbaa1d55e971cf88f08fcdc1a84b"
     },
     {
       "path": "routes/custody.js",
@@ -938,7 +938,7 @@
     },
     {
       "path": "scripts/lib/databaseRelease/reviewedAlternatives.js",
-      "sha256": "c9667af375480f2b7bda74fcedb3af65bcce54ac83350a0aafe1e3bd4a9e4e23"
+      "sha256": "5179b6338d97b55b79aa74193acc69567483057331862ef9613f8e4c6e75bbb5"
     },
     {
       "path": "scripts/lib/databaseRelease/sqlStatements.js",
@@ -1218,7 +1218,7 @@
     },
     {
       "path": "services/ownStockProcurementPolicy.js",
-      "sha256": "4ce52c0ce0bf5d507d73c9b9445536ef8606fdd63f44c17fa41c67da846c66e5"
+      "sha256": "8ad6025e4264be6dd7896ad5e84b9945064a8faf2088948efd7130292555e18c"
     },
     {
       "path": "services/ownerAdministrationService.js",
@@ -1434,7 +1434,7 @@
     },
     {
       "path": "services/requestFulfillmentSql.js",
-      "sha256": "425fd00ff31cd39a263d7f584dbd352b273885f2444f69598e22209bb1a06f41"
+      "sha256": "384bbd212e599b9433269ce29efb5787b916de5d25b9bf783a416f9cf0f42275"
     },
     {
       "path": "services/requestItemResolutionService.js",
@@ -1546,11 +1546,11 @@
     },
     {
       "path": "services/surgicalConsignmentRoutingService.js",
-      "sha256": "c3a1ed5da9e1e6926fa2b89d157b6c47d5c4253dd771d09b299afce37c5a77ef"
+      "sha256": "46f111f397e3a4f62cb3b9168d9b6b38de3629c921fb3e063351f1c1cf9fafc2"
     },
     {
       "path": "services/surgicalConsignmentService.js",
-      "sha256": "211ac8f9b6852e557c470d7f382aa85aaab94c51644e1a47c5ebb9e1d43dad0c"
+      "sha256": "45939e73aba01d7f92d340254272afe44b4616435647a5571461ed4e42ecd70d"
     },
     {
       "path": "services/technicalAssetGate.js",
@@ -1853,7 +1853,7 @@
       "sha256": "8671e2d6e417f189858487def2880f0eb553909d8d253ea96a05da96ec53d9f2"
     }
   ],
-  "application_manifest_sha256": "9b4a69551d3708a48563af6ae3cdf6ef559cecf7b23d0cc45a89165b49135da0",
+  "application_manifest_sha256": "bf368585176ad40d3125f6b850b710a2ae77817b69b5cd8aa8a6e31b2558f3a1",
   "highest_manual_number": 73,
   "artifacts": [
     {
@@ -3014,6 +3014,28 @@
       "execution_evidence": "UNVERIFIED",
       "ddl_statements": 0,
       "header": "-- MANUAL DATABASE MIGRATION REQUIRED. Add catalog metadata only; no grants.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nLOCK TABLE public.permissions IN SHARE ROW EXCLUSIVE MODE;\nDO $sequence$ DECLARE sequence_name text; last_used bigint; maximum_id bigint; BEGIN\n  sequence_name := pg_get_serial_sequence('public.permissions','id');",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/preapproval-stock-procurement-permission.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "30a37e03095795fea8edf32c93eb09a2f43edca16b20affa34a484b8fe1d55ec",
+      "bytes": 1576,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 0,
+      "header": "-- MANUAL DATABASE MIGRATION REQUIRED. Add catalog metadata only; no grants.\nBEGIN;\nSET LOCAL lock_timeout='3s';\nLOCK TABLE public.permissions IN SHARE ROW EXCLUSIVE MODE;\nDO $sequence$ DECLARE sequence_name text; last_used bigint; maximum_id bigint; BEGIN\n  sequence_name := pg_get_serial_sequence('public.permissions','id');",
+      "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
+    },
+    {
+      "path": "sql/operator-configuration/surgical-consignment-department-receiving.sql",
+      "id": null,
+      "classification": "manual_configuration_migration",
+      "sha256": "ddd93f3f0182a0b5724a2b21a31aa4d7e825d5e0cb5275d1c81508468cbaef15",
+      "bytes": 499,
+      "execution_evidence": "UNVERIFIED",
+      "ddl_statements": 2,
+      "header": "-- MANUAL DATABASE MIGRATION REQUIRED. Apply after SQL 053.\n-- Keep historical warehouse references and the existing independent attestations.\nBEGIN;\nSET LOCAL lock_timeout = '3s';\nALTER TABLE public.surgical_consignment_department_settings\n  DROP CONSTRAINT IF EXISTS surgical_consignment_department_settings_check;",
       "note": "Optional access configuration only; never enter an automatic release plan or claim historical execution."
     },
     {

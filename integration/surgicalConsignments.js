@@ -40,6 +40,12 @@ module.exports = async (client) => {
   );
   await client.query(routingDdl);
   await client.query(routingDdl);
+  const departmentReceivingDdl = fs.readFileSync(
+    path.join(__dirname, "../sql/operator-configuration/surgical-consignment-department-receiving.sql"),
+    "utf8",
+  );
+  await client.query(departmentReceivingDdl);
+  await client.query(departmentReceivingDdl);
   await client.query("BEGIN");
   let point = 0,
     failNotification = false;
@@ -119,7 +125,7 @@ module.exports = async (client) => {
       scm = await user("Surgical SCM", "SCM"),
       surgeon = requester,
       nurse = await user("Surgical nurse", "Requester"),
-      receiver = await user("Surgical receiver", "WarehouseKeeper"),
+      receiver = await user("Surgical receiver", "Requester"),
       finance = await user("Surgical finance", "Finance"),
       outsider = await user("Surgical outsider", "Requester"),
       foreign = await user("Other surgical SCM", "SCM", foreignDept, other);
@@ -129,16 +135,6 @@ module.exports = async (client) => {
         [inst],
       )
     ).rows[0].id;
-    const warehouse = (
-      await client.query(
-        "INSERT INTO public.warehouses(id,name,institute_id) SELECT COALESCE(max(id),0)+100,$1,$2 FROM public.warehouses RETURNING id",
-        ["Surgical receiver fixture " + inst, inst],
-      )
-    ).rows[0].id;
-    await client.query("UPDATE public.users SET warehouse_id=$1 WHERE id=$2", [
-      warehouse,
-      receiver.id,
-    ]);
     const section = (
       await client.query(
         "INSERT INTO public.sections(id,name,department_id) SELECT COALESCE(max(id),0)+100,'Surgical section',$1 FROM public.sections RETURNING id",
@@ -150,7 +146,6 @@ module.exports = async (client) => {
       department_id: department,
       is_enabled: true,
       nurse_id: nurse.id,
-      warehouse_id: warehouse,
       receiver_id: receiver.id,
       section_nurses: [{ section_id: section, nurse_id: sectionNurse.id }],
       row_version: 0,
@@ -303,7 +298,7 @@ module.exports = async (client) => {
     assert.equal(c.recommended_vendor, seed.recommended_vendor);
     assert.equal(Number(c.surgeon_id), Number(requester.id));
     assert.equal(Number(c.receiver_id), Number(receiver.id));
-    assert.equal(Number(c.receiving_warehouse_id), Number(warehouse));
+    assert.equal(c.receiving_warehouse_id, null);
     assert.equal(Number(c.approvals[0].approver_id), Number(hod.id));
     const tampered = await service.create(requester, {
       ...seed,
@@ -850,7 +845,7 @@ module.exports = async (client) => {
     );
     assert.equal(existingContinues.approvals[0].status, "APPROVED");
     console.log(
-      "SQL 053 routing: department allowlist, requester surgeon, nurse overrides, warehouse responsibility, automatic HOD/CMO/SCM, forged-ID rejection, SCM commercial confirmation, scope/version guards, populated repeat and legacy history preservation PASS",
+      "SQL 053 routing: department allowlist, requester surgeon, nurse overrides, department receiving, automatic HOD/CMO/SCM, forged-ID rejection, SCM commercial confirmation, scope/version guards, populated repeat and legacy history preservation PASS",
     );
     console.log(
       "SQL 051 surgical consignment: ordered authorization, private clinical scope, temporary custody/quarantine, used/returned/damaged/missing reconciliation, independent F20 signatures, usage-only PO and invoice caps, no inventory posting, canonical invoice matching, retry/rollback and populated repeat preservation PASS",

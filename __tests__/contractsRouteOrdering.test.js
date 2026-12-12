@@ -54,3 +54,28 @@ describe('contracts route ordering', () => {
     expect(obligationsDueSoonIndex).toBeLessThan(obligationsIdIndex);
   });
 });
+test('Word templates require contract management and accept only the supported types', () => {
+  const layer = contractsRouter.stack.find(entry => entry.route?.path === '/word-templates/v1/:type');
+  const serve = layer.route.stack.at(-1).handle;
+  const res = { set: jest.fn(), sendFile: jest.fn() };
+  const next = jest.fn();
+
+  serve({ user: { hasPermission: () => false }, params: { type: 'sla' } }, res, next);
+  expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ statusCode: 403 }));
+  serve({ user: { hasPermission: () => true }, params: { type: '../private' } }, res, next);
+  expect(next).toHaveBeenLastCalledWith(expect.objectContaining({ statusCode: 404 }));
+  expect(res.sendFile).not.toHaveBeenCalled();
+
+  const before = process.env.CONTRACT_WORD_TEMPLATES_DIR;
+  try {
+    process.env.CONTRACT_WORD_TEMPLATES_DIR = require('path').resolve('private-templates');
+    serve({ user: { hasPermission: code => code === 'contracts.manage' }, params: { type: 'sla' } }, res, next);
+    expect(res.set).toHaveBeenCalledWith('Cache-Control', 'private, no-store');
+    expect(res.sendFile).toHaveBeenCalledWith('sla.docx', {
+      root: require('path').join(process.env.CONTRACT_WORD_TEMPLATES_DIR, 'v1'),
+    }, expect.any(Function));
+  } finally {
+    if (before === undefined) delete process.env.CONTRACT_WORD_TEMPLATES_DIR;
+    else process.env.CONTRACT_WORD_TEMPLATES_DIR = before;
+  }
+});

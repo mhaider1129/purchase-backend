@@ -72,7 +72,7 @@ function createSurgicalConsignmentRoutingService(database) {
     sectionId = sectionId ? m.id(sectionId) : null;
     const setting = (
       await db.query(
-        `SELECT s.*,d.name AS department_name,w.name AS warehouse_name,w.is_active AS warehouse_active,w.institute_id AS warehouse_institute_id FROM public.surgical_consignment_department_settings s JOIN public.departments d ON d.id=s.department_id AND d.institute_id=s.institute_id LEFT JOIN public.warehouses w ON w.id=s.warehouse_id WHERE s.institute_id=$1 AND s.department_id=$2 AND s.is_enabled`,
+        `SELECT s.*,d.name AS department_name FROM public.surgical_consignment_department_settings s JOIN public.departments d ON d.id=s.department_id AND d.institute_id=s.institute_id WHERE s.institute_id=$1 AND s.department_id=$2 AND s.is_enabled`,
         [actor.institute_id, departmentId],
       )
     ).rows[0];
@@ -104,7 +104,7 @@ function createSurgicalConsignmentRoutingService(database) {
       : null;
     const users = (
       await db.query(
-        `SELECT u.id,u.name,u.role,u.department_id,u.warehouse_id,EXISTS(
+        `SELECT u.id,u.name,u.role,u.department_id,EXISTS(
     SELECT 1 FROM public.organization_positions p JOIN public.organization_units ou ON ou.id=p.organization_unit_id
     WHERE p.user_id=u.id AND ou.institute_id=$1 AND ou.department_id=$2 AND ou.is_active IS TRUE
       AND p.position_type='DEPARTMENT_HEAD' AND p.is_active IS TRUE
@@ -123,23 +123,12 @@ function createSurgicalConsignmentRoutingService(database) {
       ),
       "responsible nurse",
     );
-    if (
-      !setting.warehouse_active ||
-      String(setting.warehouse_institute_id) !== String(actor.institute_id)
-    )
-      throw fail(
-        "The receiving warehouse must be active in this institute. Review Surgical consignment setup in Management.",
-      );
-    const receivers = users.filter(
-      (u) =>
-        String(u.warehouse_id) === String(setting.warehouse_id) &&
-        ["warehousekeeper", "warehousemanager"].includes(m.role(u)),
-    );
     const receiver = one(
-      setting.receiver_id
-        ? receivers.filter((u) => String(u.id) === String(setting.receiver_id))
-        : receivers,
-      "responsible warehouse receiver",
+      users.filter((u) =>
+        String(u.id) === String(setting.receiver_id) &&
+        String(u.department_id) === departmentId,
+      ),
+      "department receiver assigned in Surgical consignment setup",
     );
     const structural = users.filter((u) => u.structural_head);
     const manager = one(
@@ -179,7 +168,6 @@ function createSurgicalConsignmentRoutingService(database) {
       scm: person(scm),
       department: { id: setting.department_id, name: setting.department_name },
       section,
-      warehouse: { id: setting.warehouse_id, name: setting.warehouse_name },
       setting_version: String(setting.row_version),
       nurse_source: override ? "SECTION" : "DEPARTMENT",
     };
@@ -203,13 +191,7 @@ function createSurgicalConsignmentRoutingService(database) {
     ).rows;
     const users = (
       await reader.query(
-        "SELECT id,name,role,department_id,warehouse_id FROM public.users WHERE institute_id=$1 AND is_active IS TRUE ORDER BY name",
-        [actor.institute_id],
-      )
-    ).rows;
-    const warehouses = (
-      await reader.query(
-        "SELECT id,name FROM public.warehouses WHERE institute_id=$1 AND is_active IS TRUE ORDER BY name",
+        "SELECT id,name,role,department_id FROM public.users WHERE institute_id=$1 AND is_active IS TRUE ORDER BY name",
         [actor.institute_id],
       )
     ).rows;
@@ -221,7 +203,7 @@ function createSurgicalConsignmentRoutingService(database) {
           )
         ).rows
       : [];
-    return { configured, departments, sections, users, warehouses, settings };
+    return { configured, departments, sections, users, settings };
   };
   const save = async (actor, input) => {
     scope(actor);
@@ -268,12 +250,11 @@ function createSurgicalConsignmentRoutingService(database) {
           )
         ).rows;
       const nurseId = input.nurse_id ? m.id(input.nurse_id) : null,
-        warehouseId = input.warehouse_id ? m.id(input.warehouse_id) : null,
         receiverId = input.receiver_id ? m.id(input.receiver_id) : null;
-      if (input.is_enabled && (!nurseId || !warehouseId))
+      if (input.is_enabled && (!nurseId || !receiverId))
         throw m.error(
           400,
-          "An enabled surgical department needs a responsible nurse and receiving warehouse",
+          "An enabled surgical department needs a responsible nurse and department receiver",
         );
       const overrides = input.section_nurses || [];
       if (
@@ -285,7 +266,7 @@ function createSurgicalConsignmentRoutingService(database) {
         throw m.error(400, "Use one nurse override per section");
       const staff = (
         await db.query(
-          "SELECT id,role,warehouse_id FROM public.users WHERE institute_id=$1 AND is_active IS TRUE",
+          "SELECT id,department_id FROM public.users WHERE institute_id=$1 AND is_active IS TRUE",
           [actor.institute_id],
         )
       ).rows;
@@ -298,32 +279,14 @@ function createSurgicalConsignmentRoutingService(database) {
             403,
             "Responsible nurse must be an active account in this institute",
           );
-      if (
-        warehouseId &&
-        !(
-          await db.query(
-            "SELECT id FROM public.warehouses WHERE id=$1 AND institute_id=$2 AND is_active IS TRUE",
-            [warehouseId, actor.institute_id],
-          )
-        ).rows.length
-      )
-        throw m.error(
-          403,
-          "Receiving warehouse is outside this institute or inactive",
-        );
-      if (
-        receiverId &&
-        !staff.some(
-          (u) =>
-            String(u.id) === receiverId &&
-            String(u.warehouse_id) === warehouseId &&
-            ["warehousekeeper", "warehousemanager"].includes(m.role(u)),
-        )
-      )
-        throw m.error(
-          403,
-          "The responsible receiver must be an active warehouse manager/keeper assigned to the receiving warehouse",
-        );
+      if (receiverId && !staff.some(u =>
+        String(u.id) === receiverId && String(u.department_id) === departmentId,
+      )) {
+        throw m.error(403, "The receiver must be an active member of the surgical department");
+      }
+      if (receiverId && [nurseId, ...overrides.map(o => m.id(o.nurse_id))].includes(receiverId)) {
+        throw m.error(400, "The responsible nurse and department receiver must be different accounts");
+      }
       for (const o of overrides)
         if (
           !(
@@ -340,13 +303,12 @@ function createSurgicalConsignmentRoutingService(database) {
       const saved = (
         await db.query(
           `INSERT INTO public.surgical_consignment_department_settings(institute_id,department_id,is_enabled,nurse_id,warehouse_id,receiver_id,updated_by)
-    VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(institute_id,department_id) DO UPDATE SET is_enabled=EXCLUDED.is_enabled,nurse_id=EXCLUDED.nurse_id,warehouse_id=EXCLUDED.warehouse_id,receiver_id=EXCLUDED.receiver_id,row_version=surgical_consignment_department_settings.row_version+1,updated_by=EXCLUDED.updated_by,updated_at=now() RETURNING *`,
+    VALUES($1,$2,$3,$4,NULL,$5,$6) ON CONFLICT(institute_id,department_id) DO UPDATE SET is_enabled=EXCLUDED.is_enabled,nurse_id=EXCLUDED.nurse_id,warehouse_id=EXCLUDED.warehouse_id,receiver_id=EXCLUDED.receiver_id,row_version=surgical_consignment_department_settings.row_version+1,updated_by=EXCLUDED.updated_by,updated_at=now() RETURNING *`,
           [
             actor.institute_id,
             departmentId,
             input.is_enabled,
             nurseId,
-            warehouseId,
             receiverId,
             actor.id,
           ],

@@ -51,3 +51,16 @@ test('reports why a warehouse keeper cannot register own-stock procurement', () 
   expect(ownStockProcurementBlock(keeper, { ...request, status: 'Completed' })).toBe('status_ineligible');
   expect(ownStockProcurementBlock({ ...keeper, hasPermission: () => false }, request)).toBe('permission_required');
 });
+
+test('offers early stock registration to a permitted current warehouse approver', () => {
+  const manager = { id: 7, institute_id: 1, role: 'WarehouseManager', hasPermission: code => code === 'procurement.register-before-final-approval' };
+  const request = { requester_id: 9, institute_id: 1, request_type: 'Stock', status: 'Submitted', has_pending_approvals: true };
+  const approvals = [{ approver_id: 7, is_active: true, status: 'Pending' }];
+  const actions = buildAvailableActions(manager, request, approvals, []);
+  expect(actions).toContain('register_procurement_entry');
+  expect(actions).not.toContain('mark_item_unable_to_procure');
+  expect(actions).not.toContain('mark_request_completed');
+  expect(buildAvailableActions(manager, request, [{ ...approvals[0], is_superseded: true }], [])).not.toContain('register_procurement_entry');
+  expect(buildAvailableActions(manager, { ...request, institute_id: 2 }, approvals, [])).not.toContain('register_procurement_entry');
+  expect(buildAvailableActions({ ...manager, hasPermission: () => false }, request, approvals, [])).not.toContain('register_procurement_entry');
+});

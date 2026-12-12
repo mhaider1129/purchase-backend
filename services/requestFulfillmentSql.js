@@ -43,6 +43,43 @@ const inactiveRequestSql = (request = "r") =>
   `lower(trim(${effectiveRequestStatusSql(request)})) IN ('completed','received','available in stock','closed')`;
 const fullyFulfilledRequestSql = (request = "r") =>
   `COALESCE((${projectionSql(request)}->>'fulfillment_complete')::boolean,false)`;
+// Procurement queues track each assignee's work independently of receiving.
+const assignedRequestSql = (request, assignee) => `(
+  ${request}.assigned_to = ${assignee}
+  OR EXISTS (
+    SELECT 1 FROM public.requested_items assigned_ri
+    WHERE assigned_ri.request_id = ${request}.id AND assigned_ri.assigned_to = ${assignee}
+  )
+)`;
+
+const assignedProcurementScopeSql = (request, assignee) => `
+  LEFT JOIN LATERAL (
+    SELECT
+      BOOL_AND(COALESCE(line.finalized, FALSE)) IS TRUE AS finalized,
+      COUNT(*) FILTER (WHERE line.finalized)::int AS completed_item_count,
+      MAX(line.finalized_at) FILTER (WHERE line.finalized) AS latest_completed_at
+    FROM (
+      SELECT
+        (
+          LOWER(TRIM(COALESCE(ri.procurement_status, ''))) IN
+            ('purchased', 'completed', 'fully_procured', 'not_procured', 'unable_to_procure', 'canceled', 'cancelled')
+          OR (ri.quantity > 0 AND COALESCE(ri.purchased_quantity, 0) >= ri.quantity)
+          OR ${stockItemSql('ri')}
+        ) AS finalized,
+        COALESCE(ri.procurement_updated_at, ri.marked_at) AS finalized_at
+      FROM public.requested_items ri
+      WHERE ri.request_id = ${request}.id
+        AND COALESCE(ri.assigned_to, ${request}.assigned_to) = ${assignee}
+        AND LOWER(TRIM(COALESCE(ri.approval_status, 'approved'))) <> 'rejected'
+    ) line
+  ) assigned_scope ON TRUE`;
+
+const assignedHistoryStatusSql = request =>
+  `COALESCE(LOWER(TRIM(${effectiveRequestStatusSql(request)})), '') IN
+    ('completed', 'received', 'available in stock', 'available_in_stock', 'in stock', 'in_stock', 'closed')`;
+const assignedCancelledStatusSql = request =>
+  `COALESCE(LOWER(TRIM(${effectiveRequestStatusSql(request)})), '') IN ('rejected', 'cancelled', 'canceled')`;
+
 module.exports = {
   projectionSql,
   fullyPurchasedRequestSql,
@@ -54,4 +91,9 @@ module.exports = {
   completedRequestSql,
   inactiveRequestSql,
   fullyFulfilledRequestSql,
+
+  assignedRequestSql,
+  assignedProcurementScopeSql,
+  assignedHistoryStatusSql,
+  assignedCancelledStatusSql,
 };

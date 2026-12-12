@@ -1,5 +1,5 @@
 const reporting=require('../../services/procurementReportingService');
-const {stockItemSql,effectiveRequestStatusSql,completedRequestSql,inactiveRequestSql}=require('../../services/requestFulfillmentSql');
+const {stockItemSql,effectiveRequestStatusSql,completedRequestSql,inactiveRequestSql,assignedRequestSql,assignedProcurementScopeSql,assignedHistoryStatusSql,assignedCancelledStatusSql}=require('../../services/requestFulfillmentSql');
 const {activeDaysSql,activeSecondsSql}=require('../../services/approvalTimingSql');
 const { IDENTITY_FIELDS } = require('../../services/procurementItemIdentityService');
 const pool = require('../../config/db');
@@ -1041,14 +1041,11 @@ const getAssignedRequests = async (req, res) => {
        LEFT JOIN departments d ON r.department_id = d.id
        LEFT JOIN sections s ON r.section_id = s.id
        LEFT JOIN users u ON r.requester_id = u.id
-       WHERE (
-           r.assigned_to = $1
-           OR EXISTS (
-             SELECT 1 FROM public.requested_items assigned_ri
-             WHERE assigned_ri.request_id = r.id AND assigned_ri.assigned_to = $1
-           )
-         )
-         AND COALESCE(NULLIF(LOWER(TRIM(${effectiveRequestStatusSql('r')})), ''), 'pending') NOT IN ('completed', 'received', 'available in stock', 'rejected', 'closed', 'cancelled', 'canceled')
+       ${assignedProcurementScopeSql('r', '$1')}
+       WHERE ${assignedRequestSql('r', '$1')}
+         AND NOT ${assignedHistoryStatusSql('r')}
+         AND NOT ${assignedCancelledStatusSql('r')}
+         AND NOT assigned_scope.finalized
        ORDER BY r.created_at DESC`,
       [userId],
     );
@@ -1059,7 +1056,7 @@ const getAssignedRequests = async (req, res) => {
     }
 
     const requestIds = requests.map((row) => row.id);
-    const requestStatusById = new Map(requests.map((row) => [row.id, row.status]));
+    const parentAssigneeById = new Map(requests.map((row) => [row.id, row.assigned_to]));
     const itemsRes = await pool.query(
       `SELECT ri.request_id, ri.procurement_status, ri.unit_cost, ri.quantity, ri.purchased_quantity,
               ${stockItemSql('ri')} AS is_available_in_stock,
@@ -1078,11 +1075,8 @@ const getAssignedRequests = async (req, res) => {
     );
 
     const groupedByRequest = itemsRes.rows.reduce((acc, item) => {
-      const requestStatus = requestStatusById.get(item.request_id);
-      if (item.assigned_to && Number(item.assigned_to) !== Number(userId)) {
-        return acc;
-      }
-      if (requestStatus === 'Approved' && item.approval_status === 'Rejected') {
+      const assignee = item.assigned_to ?? parentAssigneeById.get(item.request_id);
+      if (Number(assignee) !== Number(userId) || item.approval_status?.trim().toLowerCase() === 'rejected') {
         return acc;
       }
       if (!acc[item.request_id]) acc[item.request_id] = [];

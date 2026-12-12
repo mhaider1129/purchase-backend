@@ -435,7 +435,7 @@ function createSurgicalConsignmentService(database) {
             fingerprint,
             payload.recommended_vendor,
             payload.surgery_section_id,
-            team.warehouse.id,
+            null,
             JSON.stringify(team),
           ],
         )

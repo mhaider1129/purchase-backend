@@ -463,7 +463,7 @@ const getEvaluationCandidates = async (req, res, next) => {
       `SELECT id, title, vendor, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
               delivery_terms, warranty_terms, performance_management,
               commercial_terms, compliance_legal_terms, financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-              institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+              institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
               estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
               vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
               scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -750,6 +750,7 @@ const serializeContract = (row, compliance = null) => {
     digital_attachments_tracking: row.digital_attachments_tracking,
     institute: row.institute,
     contract_category: row.contract_category,
+    contract_type: row.contract_type ?? null,
     renewal_type: row.renewal_type,
     renewal_notice_days: row.renewal_notice_days,
     contract_owner: row.contract_owner,
@@ -835,7 +836,7 @@ const listContracts = async (req, res, next) => {
       `SELECT c.id, c.title, c.vendor, c.supplier_id, c.source_request_id, c.reference_number, c.start_date, c.signing_date, c.end_date,
               c.contract_value, COALESCE(payment_totals.total_paid, c.amount_paid) AS amount_paid, c.status, c.description, c.delivery_terms, c.warranty_terms, c.performance_management,
               c.commercial_terms, c.compliance_legal_terms, c.financial_payment_control, c.risk_dispute_management, c.digital_attachments_tracking,
-              c.institute, c.contract_category, c.renewal_type, c.renewal_notice_days, c.contract_owner, c.currency,
+              c.institute, c.contract_category, c.contract_type, c.renewal_type, c.renewal_notice_days, c.contract_owner, c.currency,
               c.estimated_contract_value, c.actual_consumed_value, c.first_party, c.second_party, c.authorized_signatory,
               c.vendor_contact_person, c.vendor_contact_email, c.vendor_contact_phone, c.vendor_tax_id, c.vendor_address,
               c.scope_summary, c.deliverables, c.technical_specifications, c.service_coverage, c.exclusions, c.sla_requirements,
@@ -889,7 +890,7 @@ const getContractById = async (req, res, next) => {
       `SELECT c.id, c.title, c.vendor, c.supplier_id, c.source_request_id, c.reference_number, c.start_date, c.signing_date, c.end_date,
               c.contract_value, COALESCE(payment_totals.total_paid, c.amount_paid) AS amount_paid, c.status, c.description, c.delivery_terms, c.warranty_terms, c.performance_management,
               c.commercial_terms, c.compliance_legal_terms, c.financial_payment_control, c.risk_dispute_management, c.digital_attachments_tracking,
-              c.institute, c.contract_category, c.renewal_type, c.renewal_notice_days, c.contract_owner, c.currency,
+              c.institute, c.contract_category, c.contract_type, c.renewal_type, c.renewal_notice_days, c.contract_owner, c.currency,
               c.estimated_contract_value, c.actual_consumed_value, c.first_party, c.second_party, c.authorized_signatory,
               c.vendor_contact_person, c.vendor_contact_email, c.vendor_contact_phone, c.vendor_tax_id, c.vendor_address,
               c.scope_summary, c.deliverables, c.technical_specifications, c.service_coverage, c.exclusions, c.sla_requirements,
@@ -971,6 +972,22 @@ const createContract = async (req, res, next) => {
   const clmAdditionalPayload = extractAdditionalClmPayload(req.body || {});
   const isHistoricalContract = req.body?.is_historical_contract === true || req.body?.is_historical_contract === 'true';
   const rawStatus = isHistoricalContract ? (req.body?.status || 'active') : 'draft';
+
+  const contractType = normalizeText(req.body?.contract_type).toLowerCase() || null;
+  if (contractType && !['purchasing', 'leasing', 'other'].includes(contractType)) {
+    return next(createHttpError(400, 'Invalid contract type'));
+  }
+  const wordDraft = req.body?.word_draft;
+  if (wordDraft !== undefined && (
+    isHistoricalContract || wordDraft?.version !== 1 ||
+    !['purchasing', 'leasing'].includes(wordDraft.type) || wordDraft.type !== contractType ||
+    !wordDraft.edits || typeof wordDraft.edits !== 'object' || Array.isArray(wordDraft.edits) ||
+    Object.entries(wordDraft.edits).some(([index, value]) =>
+      !/^(0|[1-9][0-9]{0,2})$/.test(index) || typeof value !== 'string' ||
+      value.length > 12000 || /[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(value))
+  )) {
+    return next(createHttpError(400, 'Invalid master contract Word draft'));
+  }
 
   if (!title) {
     return next(createHttpError(400, 'title is required'));
@@ -1063,7 +1080,7 @@ const createContract = async (req, res, next) => {
          title, vendor, supplier_id, source_request_id, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
          delivery_terms, warranty_terms, performance_management, commercial_terms, compliance_legal_terms,
          financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-         institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+         institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
          estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
          vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
          scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -1071,11 +1088,11 @@ const createContract = async (req, res, next) => {
          change_management_terms, termination_exit_terms, alert_rules, clm_additional_payload,
          created_by, end_user_department_id, contract_manager_id, technical_department_ids,
          main_technical_department_id, secondary_technical_reviews, is_historical_contract
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57)
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50,$51,$52,$53,$54,$55,$56,$57,$58)
        RETURNING id, title, vendor, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
                  delivery_terms, warranty_terms, performance_management, commercial_terms, compliance_legal_terms,
                  financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-                 institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+                 institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
                  estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
                  vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
                  scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -1107,6 +1124,7 @@ const createContract = async (req, res, next) => {
         digitalAttachmentsTracking,
         institute,
         contractCategory,
+        contractType,
         renewalType,
         renewalNoticeDays,
         contractOwner,
@@ -1231,6 +1249,13 @@ const createContract = async (req, res, next) => {
       );
     }
 
+    if (wordDraft) {
+      await client.query(
+        `INSERT INTO contract_documents (contract_id, document_type, title, description, status, created_by)
+         VALUES ($1, 'draft', 'Master contract draft', $2, 'active', $3)`,
+        [contract.id, JSON.stringify({ version: 1, type: wordDraft.type, edits: wordDraft.edits }), req.user?.id || null],
+      );
+    }
     await client.query('COMMIT');
     res.status(201).json(contract);
   } catch (err) {
@@ -1673,7 +1698,7 @@ if (
         RETURNING id, title, vendor, supplier_id, source_request_id, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
                   delivery_terms, warranty_terms, performance_management,
                   commercial_terms, compliance_legal_terms, financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-              institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+              institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
               estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
               vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
               scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -1731,7 +1756,7 @@ const archiveContract = async (req, res, next) => {
         RETURNING id, title, vendor, supplier_id, source_request_id, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
                   delivery_terms, warranty_terms, performance_management,
                   commercial_terms, compliance_legal_terms, financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-              institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+              institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
               estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
               vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
               scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -1842,7 +1867,7 @@ const renewContract = async (req, res, next) => {
         RETURNING id, title, vendor, supplier_id, source_request_id, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
                   delivery_terms, warranty_terms, performance_management,
                   commercial_terms, compliance_legal_terms, financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-              institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+              institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
               estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
               vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
               scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -1895,7 +1920,7 @@ const unarchiveContract = async (req, res, next) => {
         RETURNING id, title, vendor, supplier_id, source_request_id, reference_number, start_date, signing_date, end_date, contract_value, amount_paid, status, description,
                   delivery_terms, warranty_terms, performance_management,
                   commercial_terms, compliance_legal_terms, financial_payment_control, risk_dispute_management, digital_attachments_tracking,
-              institute, contract_category, renewal_type, renewal_notice_days, contract_owner, currency,
+              institute, contract_category, contract_type, renewal_type, renewal_notice_days, contract_owner, currency,
               estimated_contract_value, actual_consumed_value, first_party, second_party, authorized_signatory,
               vendor_contact_person, vendor_contact_email, vendor_contact_phone, vendor_tax_id, vendor_address,
               scope_summary, deliverables, technical_specifications, service_coverage, exclusions, sla_requirements,
@@ -2762,8 +2787,17 @@ const createContractDocument = async (req, res, next) => {
   const contractId = Number(req.params.id); if (!Number.isInteger(contractId)) return next(createHttpError(400, 'Invalid contract id'));
   const client = await pool.connect();
   try {
-    await ensureContractsPhaseThreeTables(); await client.query('BEGIN'); await assertContractExists(client, contractId);
+    await ensureContractsPhaseThreeTables(); await client.query('BEGIN'); const contract = await assertContractExists(client, contractId);
     const b = req.body || {};
+    if (b.document_type === 'draft' && ['Master contract draft', 'Service level agreement'].includes(b.title)) {
+      if (contract.status === 'archived') throw createHttpError(409, 'Archived contracts are read-only');
+      // The contract boundary locks the parent for this transaction.
+      const existing = await client.query(
+        "SELECT id FROM contract_documents WHERE contract_id=$1 AND document_type='draft' AND title=$2 AND status='active'",
+        [contractId, b.title],
+      );
+      if (existing.rows.length) throw createHttpError(409, 'This draft already exists. Reopen the Word drafts tab to edit it.');
+    }
     const { rows } = await client.query(`INSERT INTO contract_documents (contract_id,document_type,title,description,status,created_by,updated_at) VALUES ($1,$2,$3,$4,$5,$6,NOW()) RETURNING *`,
       [contractId, parseDocumentType(b.document_type), normalizeText(b.title) || null, normalizeText(b.description) || null, parseDocumentStatus(b.status), req.user?.id || null]);
     const doc = rows[0];

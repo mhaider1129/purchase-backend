@@ -152,6 +152,44 @@ describe('procurement item events', () => {
     }
   });
 
+  it.each([
+    [{}, true, 201],
+    [{}, false, 403],
+    [{ institute_id: 2 }, true, 403],
+    [{ is_active_procurement_approver: false }, true, 403],
+    [{ has_active_pending_approval: false }, true, 403],
+    [{ request_type: 'Non-Stock' }, true, 403],
+  ])('checks early registration and keeps approval pending (%j, grant %s)', async (overrides, grant, status) => {
+    const client = buildClient({
+      requestOverrides: {
+        status: 'Submitted', request_type: 'Stock', institute_id: 1, requester_id: 99,
+        assigned_to: null, has_pending_approvals: true, has_active_pending_approval: true,
+        is_active_procurement_approver: true, ...overrides,
+      },
+      itemOverrides: { approval_status: 'Pending' },
+    });
+    pool.connect.mockResolvedValue(client);
+    const res = buildResponse();
+    const next = jest.fn();
+    const req = buildRequest({ event_quantity: 2 }, {
+      role: 'WarehouseManager', institute_id: 1,
+      hasPermission: code => grant && code === 'procurement.register-before-final-approval',
+    });
+
+    await addProcurementItemEvent(req, res, next);
+
+    expect(client.query.mock.calls.some(([sql]) => /^UPDATE requests/.test(sql))).toBe(false);
+    if (status === 201) {
+      expect(res.status).toHaveBeenCalledWith(201);
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ request_procurement_status: 'Submitted' }));
+      expect(client.query).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO request_logs'),
+        expect.arrayContaining([expect.stringContaining('before final approval')]));
+    } else {
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: status }));
+      expect(client.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO public.procurement_item_events'))).toBe(false);
+    }
+  });
+
   it.each([false, true, undefined])('legacy approved-exception procurement respects saved enforcement %s', async (identityPolicy) => {
     const client = buildClient({ identityPolicy, itemOverrides: {
       item_name: 'Hook', request_mode: 'approved_free_text_exception', catalog_status: 'approved_exception',

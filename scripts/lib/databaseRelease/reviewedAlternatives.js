@@ -1269,6 +1269,28 @@ const pairs = [
     }
   }
 ];
+// Keep this operational alternative out of the frozen SQL073 bundle.
+const departmentReceiving = {
+    group: "constraints",
+    expected: {
+      relation: "surgical_consignment_department_settings",
+      name: "surgical_consignment_department_settings_check",
+      type: "c",
+      validated: true,
+      deferrable: false,
+      deferred: false,
+      definition: "CHECK (NOT is_enabled OR nurse_id IS NOT NULL AND warehouse_id IS NOT NULL)",
+    },
+    actual: {
+      relation: "surgical_consignment_department_settings",
+      name: "surgical_consignment_department_settings_check",
+      type: "c",
+      validated: true,
+      deferrable: false,
+      deferred: false,
+      definition: "CHECK (NOT is_enabled OR nurse_id IS NOT NULL)",
+    },
+  };
 const equal = (a,b) => require("node:util").isDeepStrictEqual(a,b);
 // Check the bound function, not the search-path-dependent printed expression.
 const uuidIdentitySql = `SELECT EXISTS (
@@ -1287,6 +1309,6 @@ const uuidIdentitySql = `SELECT EXISTS (
 ) AS valid`;
 function matches(group, expected, actual, {profile=null, uuidVerified=false}={}) {
   if (profile !== 'wici-2026-11' || (group === 'columns' && !uuidVerified)) return false;
-  return pairs.some(p => p.group === group && equal(p.expected,expected) && equal(p.actual,actual));
+  return [...pairs, departmentReceiving].some(p => p.group === group && equal(p.expected,expected) && equal(p.actual,actual));
 }
 module.exports = { pairs, matches, uuidIdentitySql };
